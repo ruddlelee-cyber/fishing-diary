@@ -77,6 +77,92 @@ async function fetchCond(t) {
   delete raw.time;
   return { key: condKey(t), fetchedAt: new Date().toISOString(), raw };
 }
+
+// ── 국립해양조사원(공공데이터포털): 키는 이 폰 설정에만 있고 호출 주소에만 실림. 키 오류도 본문에 사유가 와서 상태 코드와 상관없이 읽음 ──
+const ymd = s => s.replace(/-/g, '');
+async function khoa(path, params) {
+  let key = Settings.get().khoaKey;
+  if (!key) return { error: '인증키가 없어' };
+  if (/%[0-9A-Fa-f]{2}/.test(key)) try { key = decodeURIComponent(key); } catch {} // Encoding 키를 넣어도 두 번 인코딩되지 않게
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(`https://apis.data.go.kr/1192136/${path}?serviceKey=${encodeURIComponent(key)}&${new URLSearchParams({ ...params, type: 'json' })}`, { signal: ctl.signal });
+    return Lib.khoaItems(await r.text());
+  } catch { return { error: '연결이 안 돼' }; } finally { clearTimeout(tm); }
+}
+// 바다낚시지수: 지점 하나의 오늘부터 며칠(12-12 확인 때 6일). 같은 날 같은 지점은 다시 안 부름(마지막 지점 하나만 기억)
+async function fishFc([gubun, name]) {
+  const ck = `${todayStr()}|${gubun}|${name}`;
+  try { const c = JSON.parse(localStorage.getItem('fd-fc') || 'null'); if (c && c.key === ck) return { days: c.days }; } catch { /* 깨진 값은 새로 받음 */ }
+  const r = await khoa('fcstFishingv2/GetFcstFishingApiServicev2', { gubun, placeName: name, reqDate: ymd(todayStr()), numOfRows: 300 });
+  if (r.error) return r;
+  const days = Lib.fishDays(r.items.filter(it => it.seafsPstnNm === name));
+  if (days.length) localStorage.setItem('fd-fc', JSON.stringify({ key: ck, days }));
+  return { days };
+}
+// 기록에 붙이기: 만조·간조는 가까운 예보지점의 그날 값, 입질 지수는 오늘부터 며칠(보통 6일) 안의 날짜만 받을 수 있어 그때 받아 둠. 만조·간조는 지난 날짜도 받힘(12-12 확인)
+async function ensureKhoa(t) {
+  if (!Settings.get().khoaKey || t.lat == null) return false;
+  let changed = false;
+  const st = Lib.nearest(Lib.TIDE_STN, t.lat, t.lon);
+  if (st && !(t.tideK && t.tideK.key === `${t.date}|${st.row[0]}`)) {
+    const r = await khoa('tideFcstHghLw/GetTideFcstHghLwApiService', { obsCode: st.row[0], reqDate: ymd(t.date), numOfRows: 20 });
+    const ex = r.items ? Lib.tideHL(r.items, t.date) : [];
+    if (ex.length) { t.tideK = { key: `${t.date}|${st.row[0]}`, name: st.row[1], dist: st.dist, ex }; changed = true; }
+  }
+  const ahead = Lib.dayNum(t.date) - Lib.dayNum(todayStr());
+  if (!(t.fish && t.fish.date === t.date) && ahead >= 0 && ahead <= 6) {
+    const gubun = (Settings.get().fcPt || '').startsWith('선상|') ? '선상' : '갯바위';
+    const pt = Lib.nearest(Lib.FISH_PTS.filter(p => p[0] === gubun), t.lat, t.lon);
+    const r = pt && pt.dist <= 40 ? await fishFc(pt.row) : {}; // 더 먼 지점 예보는 그 자리 예보라고 하기 어려워 안 붙임
+    const day = r.days && r.days.find(d => d.date === t.date);
+    if (day) { t.fish = { point: pt.row[1], gubun, date: t.date, dist: pt.dist, sp: day.sp }; changed = true; }
+  }
+  if (changed) await DB.put('trips', t);
+  return changed;
+}
+// 지수 한 줄: 오전·오후 중 높은 쪽 단계(% 대신 단계). 둘이 다르면 높은 때를 붙임. 화면 읽기에는 둘 다 읽어 줌
+function lvRow(s) {
+  const a = Lib.fishLevel(s.am), p = Lib.fishLevel(s.pm), v = Math.max(a, p);
+  const tx = s.am && s.pm && s.am !== s.pm ? `${p > a ? s.pm : s.am}(${p > a ? '오후' : '오전'})` : s.am || s.pm || '—';
+  const say = s.am && s.pm && s.am !== s.pm ? `${s.name} 오전 ${s.am}, 오후 ${s.pm}` : `${s.name} ${tx}`;
+  return `<div class="lv${v >= 4 ? ' hi' : ''}" role="group" aria-label="${esc(say)}"><span class="nm" aria-hidden="true">${esc(s.name)}</span><span class="bars" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i${i <= v ? ' class="on"' : ''}></i>`).join('')}</span><span class="tx" aria-hidden="true">${esc(tx)}</span></div>`;
+}
+// 달력의 입질 예보 지점: 고른 곳, 없으면 마지막 출조 장소에서 가장 가까운 갯바위 지점. 거리는 마지막 출조 장소에서
+function fcPoints(trips) {
+  const base = trips.filter(t => t.lat != null).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start))[0];
+  const pts = Lib.FISH_PTS.filter(p => p[2] != null).map(p => ({ p, v: `${p[0]}|${p[1]}`, d: base ? Lib.distKm(base, { lat: p[2], lon: p[3] }) : null }));
+  pts.sort((a, b) => (base ? a.d - b.d : a.p[1].localeCompare(b.p[1], 'ko')));
+  const cur = pts.find(x => x.v === Settings.get().fcPt) || (base && pts.find(x => x.p[0] === '갯바위')) || null;
+  return { pts, base, cur };
+}
+let fcAll = false;
+async function fillFc(trips) {
+  const box = $('#fc');
+  if (!box) return;
+  const body = $('#fc-b', box);
+  if (!Settings.get().khoaKey) { body.innerHTML = '<p>국립해양조사원 인증키를 설정에 넣으면 어종별 입질 예보가 여기 나와.</p><div style="margin-top:10px"><a class="btn" href="#/s">설정 열기</a></div>'; return; }
+  const { pts, base, cur } = fcPoints(trips);
+  if (!pts.length) { body.innerHTML = '<p>예보 지점 표가 아직 비어 있어.</p>'; return; }
+  const opt = x => `<option value="${esc(x.v)}"${x === cur ? ' selected' : ''}>${esc(x.p[1])}${x.d != null ? ` · ${fmt(x.d, 0)}km` : ''}</option>`;
+  const sel = `<select class="fc-sel" id="fc-pt" aria-label="예보 지점">${cur ? '' : '<option value="">지점 고르기</option>'}${['갯바위', '선상'].map(g => `<optgroup label="${g}">${pts.filter(x => x.p[0] === g).map(opt).join('')}</optgroup>`).join('')}</select>`;
+  $('.fc-h', box).insertAdjacentHTML('beforeend', sel);
+  $('#fc-pt').onchange = e => { Settings.set({ fcPt: e.target.value }); $('#fc-pt').remove(); fillFc(trips); };
+  if (!cur) { body.innerHTML = `<p>${base ? '' : '위치가 있는 출조 기록이 아직 없어. '}예보를 볼 지점을 골라 줘.</p>`; return; }
+  body.innerHTML = '<p>불러오는 중…</p>';
+  const r = await fishFc(cur.p);
+  if (!box.isConnected || $('#fc-pt').value !== cur.v) return; // 그사이 화면이나 지점이 바뀜
+  if (r.error) {
+    body.innerHTML = `<p>예보를 못 가져왔어. ${esc(r.error)}</p><div style="margin-top:10px"><button class="btn" id="fc-re">다시 시도</button></div>`;
+    $('#fc-re').onclick = () => { $('#fc-pt').remove(); fillFc(trips); };
+    return;
+  }
+  const days = r.days.filter(d => d.date >= todayStr());
+  if (!days.length) { body.innerHTML = '<p>이 지점 예보가 아직 없어.</p>'; return; }
+  body.innerHTML = (fcAll ? days : days.slice(0, 3)).map(d => `<div class="fc-row"><div class="fc-day"><b>${+d.date.slice(8)}</b> ${wdOf(d.date)}<small>${Lib.mulddae(d.date)}</small></div><div class="fc-sp">${d.sp.map(lvRow).join('')}</div></div>`).join('') +
+    `<div class="fc-f"><span>국립해양조사원 바다낚시지수${base ? ' · 거리는 마지막 출조 장소에서' : ''}</span>${days.length > 3 ? `<button class="lnk" id="fc-more" aria-expanded="${fcAll}">${fcAll ? '3일만 보기' : `${days.length}일 모두 보기`}</button>` : ''}</div>`;
+  if ($('#fc-more')) $('#fc-more').onclick = () => { fcAll = !fcAll; $('#fc-pt').remove(); fillFc(trips); };
+}
 // 저장된 원자료로 낚시한 시간대 요약을 다시 계산 (시간만 바꿔도 다시 안 불러오게)
 const condOf = t => (t.cond && t.cond.raw ? Lib.summarize(t.cond.raw, t.start, t.end) : null);
 async function ensureCond(t) {
@@ -107,10 +193,7 @@ async function viewMonth(ym) {
     cells += `<button class="${cls}" data-date="${s}" data-trip="${ts.length ? ts[ts.length - 1].id : ''}" aria-label="${m}월 ${d}일 ${WD[(first + d - 1) % 7]}요일, ${mul}${say}"${s === today ? ' aria-current="date"' : ''}>` +
       `<span class="n" aria-hidden="true">${d}</span><span class="m${mul === '조금' ? ' jo' : ''}" aria-hidden="true">${mul}</span>${kind ? `<i class="mark ${kind}" aria-hidden="true"></i>` : ''}</button>`;
   }
-  const key = Settings.get().khoaKey;
-  const fcBox = key
-    ? `<section class="box" aria-label="이번 주 입질 예보"><h3>이번 주 입질 예보</h3><p>인증키는 저장됐어. 실제 응답을 확인한 뒤 연결할 예정이야.</p></section>`
-    : `<section class="box" aria-label="이번 주 입질 예보"><h3>이번 주 입질 예보</h3><p>국립해양조사원 인증키를 설정에 넣으면 어종별 입질 예보가 여기 나와.</p><div style="margin-top:10px"><a class="btn" href="#/s">설정 열기</a></div></section>`;
+  const fcBox = '<section class="box" id="fc" aria-label="이번 주 입질 예보"><div class="fc-h"><h3>이번 주 입질 예보</h3></div><div id="fc-b"></div></section>';
   const list = trips.length ? trips.map(t => `
     <a class="trip" href="#/t/${t.id}" aria-label="${md(t.date)} ${esc(t.place || '장소 없음')}, ${Lib.mulddae(t.date)}, ${fishN(t) ? '조과 ' + fishN(t) + '마리' : '꽝'}">
       <div class="dt" aria-hidden="true"><b>${+t.date.slice(8)}</b><small>${wdOf(t.date)}</small></div>
@@ -134,6 +217,7 @@ async function viewMonth(ym) {
     <a class="fab" href="#/new">${ICON('plus')}출조 기록</a>`;
   app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => location.replace(`#/m/${b.dataset.go}`));
   app.querySelectorAll('.d').forEach(b => b.onclick = () => { location.hash = b.dataset.trip ? `#/t/${b.dataset.trip}` : `#/new/${b.dataset.date}`; });
+  fillFc(all);
 }
 function speciesCount(t) {
   const c = {};
@@ -210,8 +294,10 @@ async function viewTrip(id, shared = false) { // shared: 받은 기록(읽기 �
   const photos = shared ? (t.photos || []).map(blob => ({ blob })) : (await Promise.all((t.photoIds || []).map(p => DB.get('photos', p)))).filter(Boolean);
   const exact = t.lat != null && !t.blurred; // 흐린 위치는 좌표·네이버지도 단추를 안 보임
   const render = () => {
-    const c = condOf(t), ld = Lib.lunarDay(t.date);
-    const highs = c ? c.extremes.filter(e => e.type === 'high') : [], lows = c ? c.extremes.filter(e => e.type === 'low') : [];
+    const c = condOf(t), ld = Lib.lunarDay(t.date), k = t.tideK, fc = t.fish && t.fish.date === t.date ? t.fish : null;
+    // 만조·간조: 국립해양조사원 값이 있으면 그걸, 없으면 모델 조위에서 찾은 값
+    const exs = k ? k.ex.map(e => ({ type: e.type, hour: Lib.toHour(e.time), level: null })) : c ? c.extremes : [];
+    const highs = exs.filter(e => e.type === 'high'), lows = exs.filter(e => e.type === 'low');
     const ext = arr => (arr.length ? `<b>${Lib.hhmm(arr[0].hour)}</b><span>${arr[1] ? Lib.hhmm(arr[1].hour) : '&nbsp;'}</span>` : '<b>—</b><span>&nbsp;</span>');
     const waveTx = w => (w == null ? '' : w < 0.5 ? '잔잔' : w < 1 ? '약간' : w < 2 ? '높음' : '매우 높음');
     const catches = (t.catches || []).slice().sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
@@ -219,7 +305,9 @@ async function viewTrip(id, shared = false) { // shared: 받은 기록(읽기 �
     const condNote = shared ? (c ? '보낸 사람의 기록에 들어 있던 값이야(Open-Meteo 모델 근사값).' : '보낸 기록에 날씨·바다 정보가 없어.')
       : t.lat == null ? '장소 좌표가 없어서 날씨·바다 정보를 못 채웠어. 고치기에서 사진·지금 위치·지도로 넣어 줘.'
         : !c ? '날씨·바다 정보를 아직 못 가져왔어. 인터넷이 연결되면 다시 시도해.'
-          : '만조·간조·수온·파고는 Open-Meteo 모델 근사값이야. 국립해양조사원 키를 넣으면 만조·간조를 관측소 예보로 바꿀 예정.';
+          : k ? `만조·간조는 국립해양조사원 ${k.name} 예보지점 값이야(여기서 ${fmt(k.dist, 0)}km). 수온·파고·조위 그래프는 Open-Meteo 모델 근사값이야.`
+            : Settings.get().khoaKey ? '만조·간조·수온·파고는 Open-Meteo 모델 근사값이야. 국립해양조사원 만조·간조는 아직 못 받았어.'
+              : '만조·간조·수온·파고는 Open-Meteo 모델 근사값이야. 설정에 국립해양조사원 키를 넣으면 만조·간조를 예보지점 값으로 보여 줘.';
     app.innerHTML = `
       ${bar(`${md(t.date)} (${wdOf(t.date)})`, `<button class="ib" id="back" style="padding:0 12px 0 4px">${ICON('left')}${shared ? '뒤로' : '달력'}</button>`,
         shared ? undefined : `<span style="display:flex"><a class="ib" href="#/share/${t.id}" aria-label="이 출조 보내기">${ICON('share')}</a><a class="ib" href="#/e/${t.id}" aria-label="이 출조 고치기">${ICON('edit')}</a></span>`)}
@@ -242,16 +330,17 @@ async function viewTrip(id, shared = false) { // shared: 받은 기록(읽기 �
           <div class="tile"><small>파고</small><b>${c && c.wave != null ? fmt(c.wave) + 'm' : '—'}</b><span>${waveTx(c && c.wave) || '&nbsp;'}</span></div>
           <div class="tile"><small>바람·날씨</small><b>${c && c.wind != null ? `${c.windDir} ${fmt(c.wind, 0)}m/s` : '—'}</b><span>${c ? esc(c.weather) + (c.temp != null ? ` ${fmt(c.temp, 0)}℃` : '') : '&nbsp;'}</span></div>
         </div>
-        <p class="note">${condNote}</p>
+        <p class="note">${esc(condNote)}</p>
+        ${fc ? `<div class="idx"><small>입질 지수 · ${esc(fc.point)} ${fc.gubun} 예보(여기서 ${fmt(fc.dist, 0)}km, 그날 받아 둔 값)</small>${fc.sp.map(lvRow).join('')}</div>` : ''}
         ${!c && t.lat != null && !shared ? '<div style="padding:8px 16px 0"><button class="btn" id="retry">다시 가져오기</button></div>' : ''}
-        ${c && c.tide ? `<div class="chart">${tideSvg(c.tide, t, catches, c.extremes)}<div class="cap" aria-hidden="true">${t.start ? '<span><i class="sw"></i>낚시한 시간</span>' : ''}${catches.some(x => x.time) ? '<span><i class="dot"></i>입질</span>' : ''}<span>조위(모델)</span></div></div>` : ''}
+        ${c && c.tide ? `<div class="chart">${tideSvg(c.tide, t, catches, exs, !!k)}<div class="cap" aria-hidden="true">${t.start ? '<span><i class="sw"></i>낚시한 시간</span>' : ''}${catches.some(x => x.time) ? '<span><i class="dot"></i>입질</span>' : ''}<span>조위(모델)</span></div></div>` : ''}
         <div class="sec-t">${t.skunk || !catches.length ? '조과' : `조과 ${catches.length}마리`}</div>
         ${t.skunk || !catches.length ? '<div class="card"><div class="row"><span class="fn">꽝</span></div></div>'
           : `<div class="card">${catches.map(x => `<div class="row"><span class="t">${esc(x.time || '')}</span><span class="fn">${esc(x.species || '어종 없음')}${x.size ? ` ${esc(x.size)}cm` : ''}</span><span class="s">${x.released ? '방생' : ''}</span></div>`).join('')}</div>`}
         ${sim ? `<div class="sec-t">비슷한 조건 내 기록</div><div class="mine">${simText(sim, t)}</div>` : ''}
         ${(t.rig || []).length ? `<div class="sec-t">채비</div><div class="rig">${t.rig.map(r => `<span>${esc(r)}</span>`).join('')}</div>` : ''}
         ${t.memo ? `<div class="sec-t">조행기</div><div class="memo">${esc(t.memo)}</div>` : ''}
-        <p class="src">날씨·바다: Open-Meteo.com (CC BY 4.0) · 물때: 음력 계산(서해 7물때식)</p>
+        <p class="src">날씨·바다: Open-Meteo.com (CC BY 4.0) · 물때: 음력 계산(서해 7물때식)${k || fc ? ` · ${[k && '만조·간조', fc && '입질 지수'].filter(Boolean).join('·')}: 국립해양조사원(공공누리 1유형)` : ''}</p>
       </main>`;
     $('#back').onclick = () => goBack(shared ? '#/rl' : `#/m/${t.date.slice(0, 7)}`);
     const r = $('#retry');
@@ -261,7 +350,9 @@ async function viewTrip(id, shared = false) { // shared: 받은 기록(읽기 �
   if (shared) { render(); return; }
   const allTrips = await DB.all('trips');
   render();
-  if (await ensureCond(t)) { const i = allTrips.findIndex(x => x.id === t.id); allTrips[i] = t; render(); }
+  const here = location.hash, still = () => location.hash === here; // 받아 오는 사이 다른 화면으로 갔으면 다시 그리지 않음
+  if (await ensureCond(t) && still()) { const i = allTrips.findIndex(x => x.id === t.id); allTrips[i] = t; render(); }
+  if (await ensureKhoa(t) && still()) render();
 }
 function simText(sim, t) {
   const head = `${Lib.mulddae(t.date)} 전후 · 수온 ±1℃ 출조 <b>${sim.count}건</b>`;
@@ -269,7 +360,7 @@ function simText(sim, t) {
   const rows = Object.entries(sim.bySpecies).sort((a, b) => b[1] - a[1]).map(([sp, n]) => `${esc(sp)} ${sim.count}번 중 ${n}번`).join(' · ');
   return `${head}<span>${rows || '이 조건에선 잡은 기록이 없어'}</span>`;
 }
-function tideSvg(levels, t, catches, extremes) {
+function tideSvg(levels, t, catches, extremes, khoaEx) { // khoaEx: 만조·간조 글자는 국립해양조사원 시각을 모델 곡선 위에 찍음
   const W = 340, H = 170, L = 28, R = 8, T = 22, B = 40;
   const vals = levels.filter(v => v != null);
   if (vals.length < 3) return '';
@@ -284,7 +375,8 @@ function tideSvg(levels, t, catches, extremes) {
   }
   const s = Lib.toHour(t.start), e = Lib.toHour(t.end);
   const bites = catches.map(c => Lib.toHour(c.time)).filter(h => h != null && at(h) != null);
-  const label = `그날 조위 그래프(모델 근사). ${extremes.map(x => `${x.type === 'high' ? '만조' : '간조'} ${Lib.hhmm(x.hour)}`).join(', ')}${bites.length ? `. 입질 ${catches.filter(c => c.time).map(c => c.time).join(', ')}` : ''}`;
+  extremes = extremes.map(ex => ({ ...ex, level: ex.level ?? at(ex.hour) })).filter(ex => ex.level != null);
+  const label = `그날 조위 그래프(모델 근사${khoaEx ? ', 만조·간조 시각은 국립해양조사원 예보' : ''}). ${extremes.map(x => `${x.type === 'high' ? '만조' : '간조'} ${Lib.hhmm(x.hour)}`).join(', ')}${bites.length ? `. 입질 ${catches.filter(c => c.time).map(c => c.time).join(', ')}` : ''}`;
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
     ${s != null ? `<rect x="${x(s)}" y="${T - 10}" width="${Math.max(2, x(e ?? s + 1) - x(s))}" height="${H - T - B + 10}" fill="var(--fished)"/>` : ''}
     <path d="${d}L${pts[pts.length - 1][0]},${H - B}L${pts[0][0]},${H - B}Z" fill="var(--tide-fill)" fill-opacity=".85"/>
@@ -536,11 +628,21 @@ async function viewSettings() {
         <span style="font-size:13px;color:var(--muted)">${persisted ? '브라우저가 마음대로 지우지 않게 설정돼 있어.' : '공간이 부족하면 브라우저가 지울 수 있는 상태야.'}</span>
         ${persisted ? '' : '<div style="margin-top:8px"><button class="btn" id="persist">지우지 않게 요청</button></div>'}
       </div>
-      <p class="src">날씨·바다: Open-Meteo.com (CC BY 4.0, 비상업 무료) · 물때: 음력으로 계산한 서해 7물때식(음력 8·23일 조금) · 입질 예보: 국립해양조사원(공공누리 1유형) · 지도: © OpenStreetMap contributors (ODbL), Leaflet(BSD-2)</p>
+      <p class="src">날씨·바다: Open-Meteo.com (CC BY 4.0, 비상업 무료) · 물때: 음력으로 계산한 서해 7물때식(음력 8·23일 조금) · 입질 예보(바다낚시지수)·만조·간조: 국립해양조사원(공공누리 1유형) · 지도: © OpenStreetMap contributors (ODbL), Leaflet(BSD-2)</p>
     </main>`;
   $('#back').onclick = () => goBack('#/');
-  $('#kf').onsubmit = e => { e.preventDefault(); Settings.set({ khoaKey: $('#key').value.trim() }); toast('키를 저장했어.'); viewSettings(); };
-  if ($('#key-del')) $('#key-del').onclick = () => { Settings.set({ khoaKey: '' }); toast('키를 지웠어.'); viewSettings(); };
+  $('#kf').onsubmit = async e => {
+    e.preventDefault();
+    const key = $('#key').value.trim();
+    Settings.set({ khoaKey: key });
+    localStorage.removeItem('fd-fc');
+    if (!key) { toast('키를 비웠어.'); viewSettings(); return; }
+    $('#kf button[type=submit]').disabled = true;
+    const r = await khoa('tideFcstHghLw/GetTideFcstHghLwApiService', { obsCode: 'DT_0001', numOfRows: 1 }); // 키가 되는지 한 번 불러 봄
+    toast(r.error ? `키는 저장했는데 확인 호출이 안 됐어: ${r.error}` : '키를 저장했고, 불러 보니 잘 돼.');
+    viewSettings();
+  };
+  if ($('#key-del')) $('#key-del').onclick = () => { Settings.set({ khoaKey: '' }); localStorage.removeItem('fd-fc'); toast('키를 지웠어.'); viewSettings(); };
   if ($('#persist')) $('#persist').onclick = async () => { const ok = await navigator.storage.persist(); toast(ok ? '이제 브라우저가 마음대로 안 지워.' : '브라우저가 거절했어. 홈 화면에 추가하면 될 수도 있어.'); viewSettings(); };
   $('#exp').onclick = exportBackup;
   $('#imp').onchange = e => e.target.files[0] && importBackup(e.target.files[0]);
