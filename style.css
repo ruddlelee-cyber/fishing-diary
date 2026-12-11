@@ -213,3 +213,48 @@ label.toggle{display:flex;align-items:center;gap:10px;min-height:48px;font-size:
 .toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2327;color:#fff;font-size:15px;padding:10px 16px;border-radius:12px;z-index:20;max-width:calc(100% - 32px)}
 .src{font-size:12px;color:var(--muted);padding:24px 20px 0}
 @media (prefers-reduced-motion:no-preference){button{transition:background-color .12s ease-out}}
+/* 출조지 비교·고르기·시간대별 (시안3) */
+.spgo{margin:12px 0 0;padding:0 16px}
+.spgo .btn{height:48px;font-size:15px;font-weight:600;color:var(--tide-ink)}
+main > .actions{padding:0 16px}
+.days{display:flex;gap:8px;overflow-x:auto;background:var(--sea);padding:0 16px 14px;scrollbar-width:none}
+.days::-webkit-scrollbar{display:none}
+.day{flex:none;min-width:64px;height:48px;padding:0 10px;border-radius:10px;border:1px solid rgba(255,255,255,.25);color:var(--on-sea-2);font-size:15px;line-height:1.15;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.day small{font-size:12px}
+.day[aria-pressed="true"]{background:var(--on-sea);border-color:var(--on-sea);color:var(--sea);font-weight:700}
+.sortbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px 8px 20px;font-size:14px;color:var(--muted);font-weight:600}
+.sortbar .sort{height:40px;font-size:14px}
+.spot{display:block;margin:0 16px 8px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 16px}
+.spot:active{background:var(--press)}
+.spot .top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.spot .snm{font-size:17px;font-weight:700}
+.spot .mul{font-size:14px;color:var(--tide-ink);font-weight:700}
+.spot .ln{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:14px;margin-top:6px;font-variant-numeric:tabular-nums}
+.spot .ln small{color:var(--muted);margin-right:4px;font-size:13px}
+.spot .fish{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);display:grid;gap:4px}
+.spot .fish small{font-size:12px;color:var(--muted)}
+.spot .none{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.search{padding:12px 16px 0}
+.tabs{display:flex;gap:6px;padding:12px 16px 0;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:14px;white-space:nowrap}
+.tab[aria-pressed="true"]{background:var(--sea);border-color:var(--sea);color:var(--on-sea);font-weight:600}
+.pk{display:flex;align-items:center;gap:8px;min-height:56px;padding:6px 4px 6px 16px;border-top:1px solid var(--line)}
+.pk:first-child{border-top:0}
+.pk .i{flex:1;min-width:0}
+.pk .i b{display:block;font-size:16px;font-weight:600}
+.pk .i span{display:block;font-size:13px;color:var(--muted)}
+.star{width:44px;height:44px;flex:none;font-size:22px;color:#aab6bc;border-radius:10px}
+.star[aria-pressed="true"]{color:var(--accent)}
+.star-h{font-size:22px;color:var(--on-sea-2)}
+.star-h[aria-pressed="true"]{color:#f3b48f}
+.tline{padding:14px 20px 0;font-size:15px;color:var(--tide-ink);font-weight:700;font-variant-numeric:tabular-nums}
+.hr{margin:8px 16px 0;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.hr table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.hr caption{position:absolute;left:-9999px}
+.hr th,.hr td{padding:8px 4px;border-top:1px solid var(--line);text-align:right;white-space:nowrap;font-weight:400}
+.hr thead th{border-top:0;font-size:12px;color:var(--muted);padding-top:8px;padding-bottom:6px}
+.hr tr > :first-child{padding-left:12px;text-align:left;color:var(--muted)}
+.hr tr > :nth-child(2){text-align:left;white-space:normal}
+.hr tr > :last-child{padding-right:12px}
+.hr .mk td{padding:4px 12px;border-top:1px dashed #bcd9e3;background:var(--tide-soft);color:var(--tide-ink);font-size:12px;font-weight:700;text-align:left}

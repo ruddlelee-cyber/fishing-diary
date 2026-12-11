@@ -331,6 +331,49 @@
     }
     return best;
   }
+  // ── 출조지 목록: 조석 예보지점 중 서해 76·남해 47·동해 27곳(12-12, 사용자 "서해 전부" → "동해와 남해도 넣어줘").
+  // 서해는 위도로 나누고 경계(대산·삼길포항은 충남, 어청도는 전북)는 손으로 맞춤, 북→남. 남해는 땅끝 쪽~부산(서→동), 동해는 고성~울산(북→남).
+  // 뺀 것: 관측용 '○○초'·도농탄·속초등표·독도·이어도, 제주 6곳(사용자가 말 안 함)
+  const REGIONS = {
+    '경기·인천': ['DT_0059', 'DT_0036', 'DT_0064', 'DT_0032', 'SO_1257', 'SO_0539', 'DT_0060', 'SO_1256', 'DT_0058', 'DT_0044', 'SO_0554', 'DT_0001', 'SO_1258',
+      'DT_0093', 'DT_0052', 'SO_1282', 'SO_1259', 'DT_0043', 'DT_0065', 'DT_0038', 'DT_0008', 'SO_0562', 'SO_1268', 'SO_0564', 'SO_0563', 'DT_0002'],
+    '충남': ['DT_0017', 'SO_1270', 'DT_0050', 'SO_0699', 'SO_1271', 'DT_0067', 'SO_0574', 'SO_1260', 'DT_0025', 'SO_0700', 'SO_1261', 'SO_1252', 'DT_0051', 'SO_1269', 'DT_0024'],
+    '전북': ['DT_0037', 'DT_0018', 'SO_0547', 'SO_1253', 'SO_1262', 'DT_0068', 'SO_1263'],
+    '전남 서해': ['DT_0003', 'SO_1264', 'SO_0538', 'SO_1265', 'SO_1251', 'DT_0066', 'SO_0752', 'SO_0631', 'SO_0566', 'SO_1278', 'DT_0007', 'DT_0035', 'SO_1248', 'SO_0701',
+      'SO_0576', 'SO_0548', 'SO_0753', 'SO_0537', 'SO_0567', 'SO_0754', 'SO_1255', 'DT_0028', 'SO_0555', 'SO_0702', 'SO_1249', 'DT_0094', 'SO_1254', 'SO_0577'],
+    '남해': ['SO_1279', 'SO_0740', 'SO_0703', 'SO_0704', 'SO_0755', 'DT_0027', 'SO_0756', 'SO_0705', 'SO_0706', 'SO_0551', 'SO_0739', 'SO_0761', 'SO_0549', 'SO_0707',
+      'SO_0757', 'DT_0031', 'DT_0026', 'SO_1250', 'SO_0550', 'DT_0092', 'SO_1266', 'SO_0758', 'SO_0568', 'DT_0049', 'DT_0016', 'SO_0709', 'SO_0708', 'SO_0710',
+      'SO_0711', 'SO_0326', 'DT_0061', 'SO_0712', 'SO_0569', 'SO_0759', 'DT_0014', 'SO_0570', 'SO_0578', 'DT_0062', 'SO_0552', 'DT_0054', 'DT_0029', 'SO_0571',
+      'DT_0056', 'DT_0063', 'SO_1272', 'DT_0005', 'SO_0553'],
+    '동해': ['SO_0731', 'SO_1274', 'SO_1275', 'SO_1276', 'DT_0012', 'SO_0732', 'SO_1283', 'SO_0733', 'DT_0006', 'DT_0057', 'DT_0013', 'SO_1280', 'SO_0734', 'SO_1273',
+      'SO_1281', 'SO_0540', 'SO_0735', 'SO_0760', 'DT_0011', 'SO_0736', 'SO_0737', 'DT_0091', 'SO_1267', 'SO_0573', 'SO_0572', 'DT_0020', 'SO_0581'],
+  };
+  const coastSpots = () => Object.entries(REGIONS).flatMap(([region, codes]) => codes.map(c => TIDE_STN.find(r => r[0] === c)).filter(Boolean)
+    .map(([id, name, lat, lon]) => ({ id, name, lat, lon, region })));
+  // Open-Meteo 여러 날 시간별 값(time 'YYYY-MM-DDTHH:MM')에서 그날 24칸만 → summarize와 같은 모양. 그날이 없으면 null
+  function dayHours(hourly, date) {
+    const i = hourly && Array.isArray(hourly.time) ? hourly.time.findIndex(t => String(t).startsWith(date)) : -1;
+    if (i < 0) return null;
+    const day = {};
+    for (const [k, v] of Object.entries(hourly)) if (k !== 'time' && Array.isArray(v)) day[k] = v.slice(i, i + 24);
+    return day;
+  }
+  // 하루 범위: 바람·파고 [최소, 최대], 풍향(벡터 평균)·수온(평균)은 summarize로
+  function dayRange(day) {
+    const s = summarize(day, '00:00', '23:00'), mm = a => { const v = (a || []).filter(x => x != null); return v.length ? [Math.min(...v), Math.max(...v)] : null; };
+    return { wind: mm(day.wind_speed_10m), windDir: s.windDir, wave: mm(day.wave_height), sst: s.sst };
+  }
+  // 3시간 간격 표(0~21시)
+  const at = (a, h) => (a && a[h] != null ? a[h] : null);
+  const rows3 = day => [0, 3, 6, 9, 12, 15, 18, 21].map(h => ({ h, weather: wxText(at(day.weather_code, h)), temp: at(day.temperature_2m, h), wind: at(day.wind_speed_10m, h),
+    windDir: at(day.wind_direction_10m, h) == null ? null : windDir(day.wind_direction_10m[h]), wave: at(day.wave_height, h), sst: at(day.sea_surface_temperature, h) }));
+  // 그날 어종 중 오전·오후 높은 단계가 가장 높은 어종 하나(같으면 앞 순서) → { s, v }
+  const bestFish = sp => (sp || []).reduce((b, s) => { const v = Math.max(fishLevel(s.am), fishLevel(s.pm)); return !b || v > b.v ? { s, v } : b; }, null);
+  // 내 출조지(설정·백업으로 오가는 값) 모양 확인
+  const cleanSpot = s => (s && typeof s === 'object' && typeof s.id === 'string' && s.id && typeof s.name === 'string' && s.name.trim()
+    && Number.isFinite(s.lat) && Number.isFinite(s.lon) && Math.abs(s.lat) <= 90 && Math.abs(s.lon) <= 180
+    ? { id: s.id.slice(0, 60), name: s.name.trim().slice(0, 40), lat: s.lat, lon: s.lon } : null);
+
   // 기록에 붙여 둔 예보(백업으로 오가는 값) 모양 확인
   function cleanFish(f) {
     if (!f || typeof f !== 'object' || typeof f.point !== 'string' || !Array.isArray(f.sp)) return null;
@@ -408,6 +451,6 @@
   // </stations>
 
   const Lib = { lunarDay, mulIndex, mulddae, dayNum, dateOf, readExif, exifTime, windDir, wxText, tideExtremes, hhmm, toHour, summarize, similarTrips, distKm, timelineVisits, tripCandidates, okId, cleanTrip, blurPoint, shareTrip, readShare, backupShared,
-    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS };
+    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, REGIONS, coastSpots, dayHours, dayRange, rows3, bestFish, cleanSpot };
   if (typeof module !== 'undefined') module.exports = Lib; else root.Lib = Lib;
 })(this);
