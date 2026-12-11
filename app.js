@@ -112,7 +112,7 @@ async function ensureKhoa(t) {
   }
   const ahead = Lib.dayNum(t.date) - Lib.dayNum(todayStr());
   if (!(t.fish && t.fish.date === t.date) && ahead >= 0 && ahead <= 6) {
-    const gubun = (Settings.get().fcPt || '').startsWith('선상|') ? '선상' : '갯바위';
+    const gubun = '갯바위'; // 방파제 구분이 API에 없어 물가 낚시에 가장 가까운 갯바위 지수만 씀(사용자 "선상 빼고 안내", 12-12)
     const pt = Lib.nearest(Lib.FISH_PTS.filter(p => p[0] === gubun), t.lat, t.lon);
     const r = pt && pt.dist <= 40 ? await fishFc(pt.row) : {}; // 더 먼 지점 예보는 그 자리 예보라고 하기 어려워 안 붙임
     const day = r.days && r.days.find(d => d.date === t.date);
@@ -128,10 +128,10 @@ function lvRow(s) {
   const say = s.am && s.pm && s.am !== s.pm ? `${s.name} 오전 ${s.am}, 오후 ${s.pm}` : `${s.name} ${tx}`;
   return `<div class="lv${v >= 4 ? ' hi' : ''}" role="group" aria-label="${esc(say)}"><span class="nm" aria-hidden="true">${esc(s.name)}</span><span class="bars" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i${i <= v ? ' class="on"' : ''}></i>`).join('')}</span><span class="tx" aria-hidden="true">${esc(tx)}</span></div>`;
 }
-// 달력의 입질 예보 지점: 고른 곳, 없으면 마지막 출조 장소에서 가장 가까운 갯바위 지점. 거리는 마지막 출조 장소에서
+// 달력의 입질 예보 지점: 갯바위 지점만(선상 뺌). 고른 곳, 없으면 마지막 출조 장소에서 가장 가까운 곳. 거리는 마지막 출조 장소에서
 function fcPoints(trips) {
   const base = trips.filter(t => t.lat != null).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start))[0];
-  const pts = Lib.FISH_PTS.filter(p => p[2] != null).map(p => ({ p, v: `${p[0]}|${p[1]}`, d: base ? Lib.distKm(base, { lat: p[2], lon: p[3] }) : null }));
+  const pts = Lib.FISH_PTS.filter(p => p[0] === '갯바위' && p[2] != null).map(p => ({ p, v: `${p[0]}|${p[1]}`, d: base ? Lib.distKm(base, { lat: p[2], lon: p[3] }) : null }));
   pts.sort((a, b) => (base ? a.d - b.d : a.p[1].localeCompare(b.p[1], 'ko')));
   const cur = pts.find(x => x.v === Settings.get().fcPt) || (base && pts.find(x => x.p[0] === '갯바위')) || null;
   return { pts, base, cur };
@@ -145,7 +145,7 @@ async function fillFc(trips) {
   const { pts, base, cur } = fcPoints(trips);
   if (!pts.length) { body.innerHTML = '<p>예보 지점 표가 아직 비어 있어.</p>'; return; }
   const opt = x => `<option value="${esc(x.v)}"${x === cur ? ' selected' : ''}>${esc(x.p[1])}${x.d != null ? ` · ${fmt(x.d, 0)}km` : ''}</option>`;
-  const sel = `<select class="fc-sel" id="fc-pt" aria-label="예보 지점">${cur ? '' : '<option value="">지점 고르기</option>'}${['갯바위', '선상'].map(g => `<optgroup label="${g}">${pts.filter(x => x.p[0] === g).map(opt).join('')}</optgroup>`).join('')}</select>`;
+  const sel = `<select class="fc-sel" id="fc-pt" aria-label="예보 지점">${cur ? '' : '<option value="">지점 고르기</option>'}${pts.map(opt).join('')}</select>`;
   $('.fc-h', box).insertAdjacentHTML('beforeend', sel);
   $('#fc-pt').onchange = e => { Settings.set({ fcPt: e.target.value }); $('#fc-pt').remove(); fillFc(trips); };
   if (!cur) { body.innerHTML = `<p>${base ? '' : '위치가 있는 출조 기록이 아직 없어. '}예보를 볼 지점을 골라 줘.</p>`; return; }
@@ -160,7 +160,7 @@ async function fillFc(trips) {
   const days = r.days.filter(d => d.date >= todayStr());
   if (!days.length) { body.innerHTML = '<p>이 지점 예보가 아직 없어.</p>'; return; }
   body.innerHTML = (fcAll ? days : days.slice(0, 3)).map(d => `<div class="fc-row"><div class="fc-day"><b>${+d.date.slice(8)}</b> ${wdOf(d.date)}<small>${Lib.mulddae(d.date)}</small></div><div class="fc-sp">${d.sp.map(lvRow).join('')}</div></div>`).join('') +
-    `<div class="fc-f"><span>국립해양조사원 바다낚시지수${base ? ' · 거리는 마지막 출조 장소에서' : ''}</span>${days.length > 3 ? `<button class="lnk" id="fc-more" aria-expanded="${fcAll}">${fcAll ? '3일만 보기' : `${days.length}일 모두 보기`}</button>` : ''}</div>`;
+    `<div class="fc-f"><span>국립해양조사원 바다낚시지수 · 방파제 지수가 따로 없어 가장 가까운 갯바위 기준이야${base ? ' · 거리는 마지막 출조 장소에서' : ''}</span>${days.length > 3 ? `<button class="lnk" id="fc-more" aria-expanded="${fcAll}">${fcAll ? '3일만 보기' : `${days.length}일 모두 보기`}</button>` : ''}</div>`;
   if ($('#fc-more')) $('#fc-more').onclick = () => { fcAll = !fcAll; $('#fc-pt').remove(); fillFc(trips); };
 }
 // 저장된 원자료로 낚시한 시간대 요약을 다시 계산 (시간만 바꿔도 다시 안 불러오게)
