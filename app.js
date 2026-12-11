@@ -31,11 +31,25 @@ const DB = (() => {
       tx.onerror = tx.onabort = () => rej(tx.error);
     });
   };
+  // 여러 저장소를 한 번에 씀: 중간에 실패하면 아무것도 안 바뀜. fn(store, done) 안에서는 기다리지 말 것(트랜잭션이 끝남)
+  const tx = async (names, fn) => {
+    const db = await open();
+    return new Promise((res, rej) => {
+      const x = db.transaction(names, 'readwrite');
+      let out = null;
+      fn(n => x.objectStore(n), v => { out = v; });
+      x.oncomplete = () => res(out);
+      x.onerror = x.onabort = () => rej(x.error);
+    });
+  };
   return {
     all: s => run(s, 'readonly', st => st.getAll()),
     get: (s, id) => run(s, 'readonly', st => st.get(id)),
     put: (s, v) => run(s, 'readwrite', st => st.put(v)),
     del: (s, id) => run(s, 'readwrite', st => st.delete(id)),
+    tx,
+    // 지금 저장된 값을 읽어 고쳐 씀: 받아 오는 사이 지우거나 고친 기록을 옛 값으로 덮지 않게. fn이 null을 주면 안 씀 → null
+    patch: (s, id, fn) => tx([s], (st, done) => { const g = st(s).get(id); g.onsuccess = () => { const v = g.result && fn(g.result); if (v) { st(s).put(v); done(v); } }; }),
   };
 })();
 const Settings = {
@@ -66,16 +80,40 @@ const condKey = t => (t.lat == null || !t.date ? null : `${t.date}|${t.lat.toFix
 async function fetchCond(t) {
   const age = Lib.dayNum(todayStr()) - Lib.dayNum(t.date);
   if (age < -14) return null; // 2주보다 먼 미래는 예보가 없음
-  const q = `latitude=${t.lat.toFixed(4)}&longitude=${t.lon.toFixed(4)}&start_date=${t.date}&end_date=${t.date}&timezone=Asia%2FSeoul`;
+  // 전날~다음 날 사흘을 받음: 자정 넘긴 밤낚시와 자정 근처 만조·간조까지. 그날 0시 = 24번째 칸(raw.off)
+  const day = n => Lib.dateOf(Lib.dayNum(t.date) + n);
+  const q = `latitude=${t.lat.toFixed(4)}&longitude=${t.lon.toFixed(4)}&start_date=${day(-1)}&end_date=${day(1)}&timezone=Asia%2FSeoul`;
   const wxBase = age > 85 ? 'https://archive-api.open-meteo.com/v1/archive' : 'https://api.open-meteo.com/v1/forecast';
   const [mar, wx] = await Promise.all([
     getJSON(`https://marine-api.open-meteo.com/v1/marine?${q}&hourly=wave_height,sea_surface_temperature,sea_level_height_msl`),
     getJSON(`${wxBase}?${q}&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&wind_speed_unit=ms`),
   ]);
-  if (!mar && !wx) return null;
-  const raw = { ...(mar && mar.hourly), ...(wx && wx.hourly) };
-  delete raw.time;
-  return { key: condKey(t), fetchedAt: new Date().toISOString(), raw };
+  // 받은 칸을 전날 0시부터 72칸으로 맞춤(모자란 칸은 null). 그날 0시가 없으면 그 자료는 버림
+  const win = h => {
+    const i = h && Array.isArray(h.time) ? h.time.indexOf(`${t.date}T00:00`) : -1;
+    if (i < 0) return null;
+    const o = {};
+    for (const [k, v] of Object.entries(h)) if (k !== 'time' && Array.isArray(v)) o[k] = [...Array(72).keys()].map(j => v[i - 24 + j] ?? null);
+    return o;
+  };
+  const m = win(mar && mar.hourly), w = win(wx && wx.hourly);
+  if (!m && !w) return null;
+  return { key: condKey(t), fetchedAt: new Date().toISOString(), raw: { ...m, ...w, off: 24 } };
+}
+const localDay = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+const SEA = ['wave_height', 'sea_surface_temperature', 'sea_level_height_msl'], AIR = ['temperature_2m', 'weather_code', 'wind_speed_10m', 'wind_direction_10m'];
+// 낚시한 시간 칸(요약과 같은 범위, 밤낚시는 다음 날까지)에 숫자가 하나라도 있어야 받은 것. 그 밖에만 있거나 전부 null이면 못 받음
+const got = (raw, side, t) => {
+  const o = Number.isInteger(raw.off) ? raw.off : 0, { s, e } = Lib.fishSpan(t.start, t.end);
+  return side.some(k => Array.isArray(raw[k]) && raw[k].slice(o + Math.floor(s), o + Math.ceil(e) + 1).some(Number.isFinite));
+};
+const sameSpot = (a, b) => a.date === b.date && a.lat === b.lat && a.lon === b.lon; // 받아 오는 사이 날짜·자리를 조금이라도 바꿨는지(반올림 없이)
+// 다시 받을 때: 자리·날짜가 다를 때, 그날이 끝나기 전에 받은 예보가 3시간 지났을 때(지난 뒤엔 실제에 가까운 값으로 한 번 더), 바다·날씨 한쪽만 받고 1시간 지났을 때
+function condStale(t) {
+  const c = t.cond;
+  if (!c || !c.raw || c.key !== condKey(t)) return true;
+  const h = (Date.now() - Date.parse(c.fetchedAt)) / 36e5; // 받은 때를 모르면 NaN → 다시 안 받음
+  return (localDay(c.fetchedAt) <= t.date && h > 3) || (!(got(c.raw, SEA, t) && got(c.raw, AIR, t)) && h > 1);
 }
 
 // ── 국립해양조사원(공공데이터포털): 키는 이 폰 설정에만 있고 호출 주소에만 실림. 키 오류도 본문에 사유가 와서 상태 코드와 상관없이 읽음 ──
@@ -113,7 +151,7 @@ const tideP = new Map();
 function tideFc(code, date) {
   const k = `${code}|${date}`;
   if (!tideP.has(k)) tideP.set(k, khoa('tideFcstHghLw/GetTideFcstHghLwApiService', { obsCode: code, reqDate: ymd(date), numOfRows: 20 })
-    .then(r => { if (r.error) tideP.delete(k); return r.error ? r : { ex: Lib.tideHL(r.items, date) }; }));
+    .then(r => { const out = r.error ? r : { ex: Lib.tideHL(r.items, date) }; if (r.error || !out.ex.length) tideP.delete(k); return out; })); // 오류·빈 결과는 기억하지 않고 다음에 다시 부름
   return tideP.get(k);
 }
 const clearKhoa = () => { localStorage.removeItem('fd-fc'); tideP.clear(); };
@@ -135,8 +173,9 @@ async function ensureKhoa(t) {
     const day = r.days && r.days.find(d => d.date === t.date);
     if (day) { t.fish = { point: pt.row[1], gubun, date: t.date, dist: pt.dist, sp: day.sp }; changed = true; }
   }
-  if (changed) await DB.put('trips', t);
-  return changed;
+  if (!changed) return false;
+  const at = { date: t.date, lat: t.lat, lon: t.lon }, add = { ...(t.tideK && { tideK: t.tideK }), ...(t.fish && { fish: t.fish }) };
+  return !!await DB.patch('trips', t.id, x => (sameSpot(x, at) ? Object.assign(x, add) : null)); // 그사이 지웠거나 날짜·자리를 바꿨으면 안 씀
 }
 // 지수 한 줄: 오전·오후 중 높은 쪽 단계(% 대신 단계). 둘이 다르면 높은 때를 붙임. 화면 읽기에는 둘 다 읽어 줌
 function lvRow(s) {
@@ -183,12 +222,24 @@ async function fillFc(trips) {
 // 저장된 원자료로 낚시한 시간대 요약을 다시 계산 (시간만 바꿔도 다시 안 불러오게)
 const condOf = t => (t.cond && t.cond.raw ? Lib.summarize(t.cond.raw, t.start, t.end) : null);
 async function ensureCond(t) {
-  if (!condKey(t) || (t.cond && t.cond.key === condKey(t) && t.cond.raw)) return false;
+  if (!condKey(t) || !condStale(t)) return false;
   const c = await fetchCond(t);
-  if (!c) return false;
-  t.cond = c;
-  t.cond.sst = Lib.summarize(c.raw, t.start, t.end).sst; // 비슷한 조건 찾기용
-  await DB.put('trips', t);
+  if (!c) return false; // 못 받으면 있던 값을 그대로 둠
+  // 바다·날씨 중 못 받은 쪽은 있던 값을 두고 받은 때도 그대로 둠(다시 받기가 이어지게). 예전 모양(24칸)이라 섞을 수 없으면 안 바꿈
+  const merge = x => {
+    const o = x.cond && x.cond.key === c.key && x.cond.raw ? x.cond : null, raw = { ...c.raw };
+    let at = c.fetchedAt;
+    for (const side of [SEA, AIR]) if (!got(raw, side, x) && o && got(o.raw, side, x)) {
+      if (o.raw.off !== raw.off) return null;
+      for (const k of side) if (k in o.raw) raw[k] = o.raw[k];
+      at = o.fetchedAt;
+    }
+    x.cond = { key: c.key, fetchedAt: at, raw, sst: Lib.summarize(raw, x.start, x.end).sst }; // sst: 비슷한 조건 찾기용
+    return x;
+  };
+  const saved = await DB.patch('trips', t.id, x => (sameSpot(x, t) ? merge(x) : null)); // 그사이 지웠거나 날짜·자리를 바꿨으면 안 씀
+  if (!saved) return false;
+  t.cond = saved.cond;
   return true;
 }
 
@@ -315,7 +366,7 @@ const wxP = new Map();
 function spotWx(s) {
   const k = `${s.lat.toFixed(3)},${s.lon.toFixed(3)}`, hit = wxP.get(k);
   if (hit && Date.now() - hit.at < 36e5) return hit.p;
-  const q = `latitude=${s.lat.toFixed(4)}&longitude=${s.lon.toFixed(4)}&forecast_days=7&timezone=Asia%2FSeoul`;
+  const q = `latitude=${s.lat.toFixed(4)}&longitude=${s.lon.toFixed(4)}&past_days=1&forecast_days=8&timezone=Asia%2FSeoul`; // 보여 주는 7일 앞뒤로 하루씩: 자정 근처 만조·간조를 찾으려고
   const p = Promise.all([
     getJSON(`https://api.open-meteo.com/v1/forecast?${q}&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&wind_speed_unit=ms`),
     getJSON(`https://marine-api.open-meteo.com/v1/marine?${q}&hourly=wave_height,sea_surface_temperature,sea_level_height_msl`),
@@ -331,7 +382,7 @@ async function spotDay(s, date) {
   const [w, tide, fish] = await Promise.all([spotWx(s), key && st ? tideFc(st.row[0], date) : null, key && fp && fp.dist <= 40 ? fishFc(fp.row) : null]);
   const day = w ? { ...Lib.dayHours(w.mar, date), ...Lib.dayHours(w.wx, date) } : {};
   const kx = tide && tide.ex && tide.ex.length ? tide.ex : null;
-  const ex = kx ? kx.map(e => ({ type: e.type, hour: Lib.toHour(e.time) })) : Lib.tideExtremes(day.sea_level_height_msl || []);
+  const ex = kx ? kx.map(e => ({ type: e.type, hour: Lib.toHour(e.time) })) : Lib.dayExtremes(w && w.mar, date);
   return { s, date, key, st, fp, day, ex, model: !kx && ex.length > 0, fd: fish && fish.days ? fish.days.find(d => d.date === date) || null : null, err: (fish && fish.error) || (tide && tide.error) || '' };
 }
 const exText = (ex, type) => ex.filter(e => e.type === type).map(e => Lib.hhmm(e.hour)).join(' · ') || '—';
@@ -578,12 +629,12 @@ function tideSvg(levels, t, catches, extremes, khoaEx) { // khoaEx: 만조·간�
     const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
     d += `C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2}`;
   }
-  const s = Lib.toHour(t.start), e = Lib.toHour(t.end);
+  const sp = Lib.toHour(t.start) != null ? Lib.fishSpan(t.start, t.end) : null, s = sp && sp.s, e = sp && Math.min(24, sp.e); // 요약과 같은 범위, 자정을 넘기면 그날 끝까지 칠함
   const bites = catches.map(c => Lib.toHour(c.time)).filter(h => h != null && at(h) != null);
   extremes = extremes.map(ex => ({ ...ex, level: ex.level ?? at(ex.hour) })).filter(ex => ex.level != null);
   const label = `그날 조위 그래프(모델 근사${khoaEx ? ', 만조·간조 시각은 국립해양조사원 예보' : ''}). ${extremes.map(x => `${x.type === 'high' ? '만조' : '간조'} ${Lib.hhmm(x.hour)}`).join(', ')}${bites.length ? `. 입질 ${catches.filter(c => c.time).map(c => c.time).join(', ')}` : ''}`;
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
-    ${s != null ? `<rect x="${x(s)}" y="${T - 10}" width="${Math.max(2, x(e ?? s + 1) - x(s))}" height="${H - T - B + 10}" fill="var(--fished)"/>` : ''}
+    ${s != null ? `<rect x="${x(s)}" y="${T - 10}" width="${Math.max(2, x(e) - x(s))}" height="${H - T - B + 10}" fill="var(--fished)"/>` : ''}
     <path d="${d}L${pts[pts.length - 1][0]},${H - B}L${pts[0][0]},${H - B}Z" fill="var(--tide-fill)" fill-opacity=".85"/>
     <path d="${d}" fill="none" stroke="var(--tide)" stroke-width="2.5"/>
     ${[0, 6, 12, 18, 24].map(h => `<text x="${x(h)}" y="${H - 8}" font-size="12.5" fill="#55626a" text-anchor="${h === 24 ? 'end' : 'middle'}">${h}시</text>`).join('')}
@@ -685,7 +736,7 @@ async function viewEdit(id, presetDate, pre) { // pre: 타임라인 후보 {star
 
   // 사진
   const renderThumbs = () => {
-    $('#thumbs').innerHTML = photos.filter(p => !removed.has(p.id)).map(p => `<figure><img src="${objUrl(p.blob)}" alt="${p.taken ? p.taken.replace('T', ' ') + ' 사진' : '사진'}"><button type="button" data-rm="${p.id}" aria-label="이 사진 빼기">${ICON('x')}</button></figure>`).join('') +
+    $('#thumbs').innerHTML = photos.filter(p => !removed.has(p.id)).map(p => `<figure><img src="${objUrl(p.blob)}" alt="${esc(p.taken ? p.taken.replace('T', ' ') + ' 사진' : '사진')}"><button type="button" data-rm="${p.id}" aria-label="이 사진 빼기">${ICON('x')}</button></figure>`).join('') +
       `<label class="addph">${ICON('camera')}사진 추가<input type="file" id="ph-in" accept="image/*" multiple aria-label="사진 추가"></label>`;
     $('#thumbs').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { removed.add(b.dataset.rm); renderThumbs(); });
     $('#ph-in').onchange = e => addPhotos([...e.target.files]);
@@ -749,8 +800,7 @@ async function viewEdit(id, presetDate, pre) { // pre: 타임라인 후보 {star
   $('#cancel').onclick = () => goBack(old ? `#/t/${t.id}` : '#/');
   if (old) $('#del').onclick = async () => {
     if (!confirm('이 출조 기록과 사진을 지울까? 되돌릴 수 없어.')) return;
-    for (const p of t.photoIds) await DB.del('photos', p);
-    await DB.del('trips', t.id);
+    await DB.tx(['photos', 'trips'], st => { for (const p of t.photoIds) st('photos').delete(p); st('trips').delete(t.id); });
     toast('지웠어.'); location.replace(`#/m/${t.date.slice(0, 7)}`);
   };
   f.onsubmit = async e => {
@@ -767,12 +817,15 @@ async function viewEdit(id, presetDate, pre) { // pre: 타임라인 후보 {star
         const same = allTrips.find(x => x.id !== t.id && x.place === t.place && x.lat != null);
         if (same) { t.lat = same.lat; t.lon = same.lon; }
       }
+      if (old && (old.date !== t.date || old.lat !== t.lat || old.lon !== t.lon)) { delete t.cond; delete t.tideK; delete t.fish; } // 날짜·자리가 바뀌면 그날·그 자리 값으로 다시 받음
       const keep = photos.filter(p => !removed.has(p.id));
-      for (const p of keep.filter(p => p.isNew)) { const { isNew, ...rec } = p; await DB.put('photos', rec); }
-      for (const pid of removed) await DB.del('photos', pid);
       t.photoIds = keep.map(p => p.id);
       if (t.cond && t.cond.raw) t.cond.sst = Lib.summarize(t.cond.raw, t.start, t.end).sst;
-      await DB.put('trips', t);
+      await DB.tx(['photos', 'trips'], st => { // 사진·기록을 한 번에: 중간에 실패하면 사진도 안 지워짐
+        for (const p of keep.filter(p => p.isNew)) { const { isNew, ...rec } = p; st('photos').put(rec); }
+        for (const pid of removed) st('photos').delete(pid);
+        st('trips').put(t);
+      });
       location.replace(`#/t/${t.id}`);
     } catch (err) {
       toast('저장 못 했어: ' + (err && err.message || err)); $('#save').disabled = false;
@@ -875,13 +928,17 @@ async function importBackup(file) {
   const trips = data.trips.map(Lib.cleanTrip).filter(Boolean);
   const photos = arr(data.photos).filter(p => p && okId(p.id) && typeof p.data === 'string' && p.data.startsWith('data:image/'));
   const shared = arr(data.shared).map(x => x && Lib.backupShared(x)).filter(Boolean);
-  if (!trips.length && !shared.length) return toast('불러올 기록이 없어.');
-  if (!confirm(`기록 ${trips.length}건, 사진 ${photos.length}장${shared.length ? `, 받은 기록 ${shared.length}건` : ''}을 불러올까? 같은 기록은 백업 내용으로 덮어써.`)) return;
-  for (const s of shared) await DB.put('shared', { ...s, photos: await Promise.all(s.photos.map(async d => (await fetch(d)).blob())) });
-  for (const p of photos) await DB.put('photos', { id: p.id, tripId: str(p.tripId), taken: str(p.taken) || null, lat: Number.isFinite(p.lat) ? p.lat : null, lon: Number.isFinite(p.lon) ? p.lon : null, blob: await (await fetch(p.data)).blob() });
-  for (const t of trips) await DB.put('trips', t);
-  if (Array.isArray(data.rigs)) Settings.set({ rigs: [...new Set([...(Settings.get().rigs || []), ...data.rigs.filter(r => typeof r === 'string')])] });
-  if (Array.isArray(data.spots)) { const cur = mySpots(); setSpots([...cur, ...data.spots.map(Lib.cleanSpot).filter(s => s && !cur.some(c => c.id === s.id))]); } // 내 출조지는 없는 것만 더함
+  const rigs = arr(data.rigs).filter(r => typeof r === 'string'), spots = arr(data.spots).map(Lib.cleanSpot).filter(Boolean);
+  if (!trips.length && !shared.length && !rigs.length && !spots.length) return toast('불러올 기록이 없어.');
+  if (!confirm(`기록 ${trips.length}건, 사진 ${photos.length}장${shared.length ? `, 받은 기록 ${shared.length}건` : ''}${spots.length ? `, 내 출조지 ${spots.length}곳` : ''}을 불러올까? 같은 기록은 백업 내용으로 덮어써.`)) return;
+  const blob = async d => (await fetch(d)).blob(), taken = x => (typeof x === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(x) ? x : null);
+  try { // 사진을 먼저 다 풀어 두고 한 번에 씀: 중간에 실패하면 아무것도 안 바뀜
+    const sh = await Promise.all(shared.map(async s => ({ ...s, photos: await Promise.all(s.photos.map(blob)) })));
+    const ph = await Promise.all(photos.map(async p => ({ id: p.id, tripId: str(p.tripId), taken: taken(p.taken), lat: Number.isFinite(p.lat) ? p.lat : null, lon: Number.isFinite(p.lon) ? p.lon : null, blob: await blob(p.data) })));
+    await DB.tx(['shared', 'photos', 'trips'], st => { sh.forEach(s => st('shared').put(s)); ph.forEach(p => st('photos').put(p)); trips.forEach(t => st('trips').put(t)); });
+  } catch (err) { return toast('불러오다 멈췄어. 바뀐 건 없어: ' + (err && err.message || err)); }
+  if (rigs.length) Settings.set({ rigs: [...new Set([...(Settings.get().rigs || []), ...rigs])] });
+  if (spots.length) { const cur = mySpots(); setSpots([...cur, ...spots.filter(s => !cur.some(c => c.id === s.id))]); } // 내 출조지는 없는 것만 더함
   toast('불러왔어.'); location.replace('#/');
 }
 
@@ -961,7 +1018,10 @@ async function importShare(file) {
   const nPh = s.trips.reduce((a, t) => a + t.photos.length, 0);
   if (!confirm(`${s.from}${iga(s.from)} 보낸 기록 ${s.trips.length}건, 사진 ${nPh}장을 받을까? 같은 기록은 새로 받은 걸로 바꿔.`)) return;
   const at = new Date().toISOString();
-  for (const t of s.trips) await DB.put('shared', { ...t, from: s.from, receivedAt: at, photos: await Promise.all(t.photos.map(async d => (await fetch(d)).blob())) });
+  try { // 사진을 먼저 풀어 두고 한 번에 씀
+    const rows = await Promise.all(s.trips.map(async t => ({ ...t, from: s.from, receivedAt: at, photos: await Promise.all(t.photos.map(async d => (await fetch(d)).blob())) })));
+    await DB.tx(['shared'], st => rows.forEach(r => st('shared').put(r)));
+  } catch (err) { return toast('받다가 멈췄어. 바뀐 건 없어: ' + (err && err.message || err)); }
   Settings.set({ showFriends: true }); // 받은 직후 지도에서 바로 보이게
   toast(`받은 기록 ${s.trips.length}건을 저장했어.`); location.hash = '#/rl';
 }

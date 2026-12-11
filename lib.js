@@ -118,16 +118,27 @@
     return out;
   }
   const hhmm = h => { const m = Math.round(h * 60); return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
-  const toHour = t => { const [h, m] = (t || '').split(':').map(Number); return isFinite(h) ? h + (m || 0) / 60 : null; };
+  const toHour = t => { const m = /^(\d{1,2}):(\d{2})/.exec(typeof t === 'string' ? t : ''); return m ? +m[1] + +m[2] / 60 : null; }; // 빈 값은 null(0시가 아님)
+  // 여러 날 조위에서 o번째 칸(그날 0시)부터 하루 안의 만조·간조: 앞뒤 날 칸까지 보고 찾아서 자정 근처도 빠지지 않게
+  const exAt = (lv, o) => tideExtremes(lv).map(x => ({ ...x, hour: x.hour - o })).filter(x => x.hour >= 0 && x.hour < 24);
 
-  // 하루치 시간별 값에서 낚시한 시간대 요약
+  // 낚시한 시간 범위(시): 시간이 비면 6~18시, 끝만 비면 18시(늦게 시작하면 시작+3시간, 23시까지), 끝이 시작보다 이르면 자정 넘긴 밤낚시(끝+24)
+  function fishSpan(start, end) {
+    const s0 = toHour(start), e0 = toHour(end), s = s0 ?? 6;
+    let e = e0 ?? (s0 == null ? 18 : Math.min(23, Math.max(18, s + 3)));
+    if (e < s) e = s0 != null && e0 != null ? e + 24 : s;
+    return { s, e };
+  }
+  // 시간별 값에서 낚시한 시간대 요약. off = 그날 0시 칸(기록은 전날부터 사흘을 받아 둠, 예전 기록·출조지 화면은 0). 밤낚시는 다음 날 칸까지 씀
   function summarize(day, start, end) {
-    const s = toHour(start) ?? 6, e = toHour(end) ?? 18;
-    const hrs = [...Array(24).keys()].filter(h => h >= Math.floor(s) && h <= Math.ceil(e));
-    const pick = arr => (arr ? hrs.map(h => arr[h]).filter(x => x != null) : []);
+    const o = Number.isInteger(day.off) ? day.off : 0;
+    const { s, e } = fishSpan(start, end);
+    const hrs = [];
+    for (let h = Math.floor(s); h <= Math.ceil(e); h++) hrs.push(h + o);
+    const pick = arr => (Array.isArray(arr) ? hrs.map(h => arr[h]).filter(x => typeof x === 'number' && isFinite(x)) : []);
     const avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
-    const mid = Math.min(23, Math.round((s + e) / 2));
-    const ws = pick(day.wind_speed_10m), wd = pick(day.wind_direction_10m);
+    const mid = o + Math.round((s + e) / 2);
+    const ws = pick(day.wind_speed_10m), wd = pick(day.wind_direction_10m), lv = Array.isArray(day.sea_level_height_msl) ? day.sea_level_height_msl : null;
     // 풍향은 벡터 평균 (350°와 10°의 평균이 0°가 되게)
     const vx = avg(wd.map(d => Math.sin(rad(d)))), vy = avg(wd.map(d => Math.cos(rad(d))));
     return {
@@ -136,19 +147,21 @@
       wind: avg(ws),
       windDir: wd.length ? windDir(Math.atan2(vx, vy) * 180 / Math.PI) : null,
       temp: avg(pick(day.temperature_2m)),
-      weather: day.weather_code ? wxText(day.weather_code[mid]) : '',
-      tide: day.sea_level_height_msl || null,
-      extremes: day.sea_level_height_msl ? tideExtremes(day.sea_level_height_msl) : [],
+      weather: Array.isArray(day.weather_code) ? wxText(day.weather_code[mid]) : '',
+      tide: lv ? lv.slice(o, o + 24) : null,
+      extremes: lv ? exAt(lv, o) : [],
     };
   }
 
   // ── 비슷한 조건 기록: 물때 ±1단계, 수온 ±1℃ ──
+  // 수온은 저장해 둔 값 대신 원자료·시간으로 다시 셈(예전에 잘못 셈해 둔 값이 남아 있어도 맞게, 12-12 재검수 N2)
+  const sstOf = t => (!t.cond ? null : t.cond.raw ? summarize(t.cond.raw, t.start, t.end).sst : t.cond.sst ?? null);
   function similarTrips(trip, all) {
-    if (!trip.cond || trip.cond.sst == null) return null;
+    const base = sstOf(trip);
+    if (base == null) return null;
     const k = mulIndex(trip.date);
     const near = (a, b) => Math.min(Math.abs(a - b), 15 - Math.abs(a - b)) <= 1;
-    const list = all.filter(t => t.id !== trip.id && t.cond && t.cond.sst != null
-      && near(mulIndex(t.date), k) && Math.abs(t.cond.sst - trip.cond.sst) <= 1);
+    const list = all.filter(t => { if (t.id === trip.id || !near(mulIndex(t.date), k)) return false; const v = sstOf(t); return v != null && Math.abs(v - base) <= 1; });
     const bySpecies = {};
     for (const t of list) for (const sp of new Set((t.catches || []).map(c => c.species).filter(Boolean))) bySpecies[sp] = (bySpecies[sp] || 0) + 1;
     return { count: list.length, bySpecies };
@@ -212,18 +225,30 @@
 
   // ── 바깥에서 온 파일(백업·공유)의 기록 모양 확인: 맞지 않는 건 버림(화면에 그대로 찍히는 값 포함) ──
   const okId = x => typeof x === 'string' && /^[\w-]{1,64}$/.test(x);
+  const okDate = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && dateOf(dayNum(x)) === x; // 있는 날짜만(2026-13-45 버림)
+  // 기록에 붙여 둔 날씨·바다 원자료(Open-Meteo 시간별): 아는 칸의 숫자 배열만 남김
+  const RAW_KEYS = ['wave_height', 'sea_surface_temperature', 'sea_level_height_msl', 'temperature_2m', 'weather_code', 'wind_speed_10m', 'wind_direction_10m'];
+  function cleanCond(c) {
+    if (!c || typeof c !== 'object' || !c.raw || typeof c.raw !== 'object') return null;
+    const raw = {};
+    for (const k of RAW_KEYS) if (Array.isArray(c.raw[k]) && c.raw[k].length <= 96) raw[k] = c.raw[k].map(x => (typeof x === 'number' && isFinite(x) ? x : null));
+    if (!Object.keys(raw).length) return null;
+    if (c.raw.off === 24) raw.off = 24;
+    const s40 = x => (typeof x === 'string' ? x.slice(0, 40) : '');
+    return { ...(s40(c.key) && { key: s40(c.key) }), ...(s40(c.fetchedAt) && { fetchedAt: s40(c.fetchedAt) }), ...(Number.isFinite(c.sst) && { sst: c.sst }), raw };
+  }
   function cleanTrip(t) {
-    if (!t || !okId(t.id) || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)) return null;
+    if (!t || !okId(t.id) || !okDate(t.date)) return null;
     const arr = x => (Array.isArray(x) ? x : []);
-    const hm = x => (typeof x === 'string' && /^\d\d:\d\d$/.test(x) ? x : '');
+    const hm = x => (typeof x === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x) ? x : '');
     const str = x => (typeof x === 'string' ? x : '');
-    const ll = Number.isFinite(t.lat) && Number.isFinite(t.lon);
+    const ll = Number.isFinite(t.lat) && Number.isFinite(t.lon) && Math.abs(t.lat) <= 90 && Math.abs(t.lon) <= 180;
     return {
       id: t.id, date: t.date, start: hm(t.start), end: hm(t.end), place: str(t.place),
       lat: ll ? t.lat : null, lon: ll ? t.lon : null,
       skunk: !!t.skunk, memo: str(t.memo), rig: arr(t.rig).filter(r => typeof r === 'string'), photoIds: arr(t.photoIds).filter(okId),
       catches: arr(t.catches).filter(c => c && typeof c === 'object').map(c => ({ time: hm(c.time), species: str(c.species), size: str(c.size), released: !!c.released })),
-      ...(t.cond && t.cond.raw && typeof t.cond.raw === 'object' ? { cond: t.cond } : {}),
+      ...(cleanCond(t.cond) ? { cond: cleanCond(t.cond) } : {}),
       ...(cleanFish(t.fish) ? { fish: cleanFish(t.fish) } : {}),
       ...(cleanTideK(t.tideK) ? { tideK: cleanTideK(t.tideK) } : {}),
     };
@@ -358,6 +383,11 @@
     for (const [k, v] of Object.entries(hourly)) if (k !== 'time' && Array.isArray(v)) day[k] = v.slice(i, i + 24);
     return day;
   }
+  // 여러 날 시간별 조위에서 그날 만조·간조(앞뒤 날 칸까지 봄). 그날이 없으면 []
+  function dayExtremes(hourly, date) {
+    const i = hourly && Array.isArray(hourly.time) ? hourly.time.findIndex(t => String(t).startsWith(date)) : -1;
+    return i < 0 || !Array.isArray(hourly.sea_level_height_msl) ? [] : exAt(hourly.sea_level_height_msl, i);
+  }
   // 하루 범위: 바람·파고 [최소, 최대], 풍향(벡터 평균)·수온(평균)은 summarize로
   function dayRange(day) {
     const s = summarize(day, '00:00', '23:00'), mm = a => { const v = (a || []).filter(x => x != null); return v.length ? [Math.min(...v), Math.max(...v)] : null; };
@@ -378,12 +408,12 @@
   function cleanFish(f) {
     if (!f || typeof f !== 'object' || typeof f.point !== 'string' || !Array.isArray(f.sp)) return null;
     const s10 = x => (typeof x === 'string' ? x.slice(0, 10) : '');
-    return { point: f.point.slice(0, 40), gubun: f.gubun === '선상' ? '선상' : '갯바위', date: /^\d{4}-\d{2}-\d{2}$/.test(f.date) ? f.date : '', dist: Number.isFinite(f.dist) ? f.dist : null,
+    return { point: f.point.slice(0, 40), gubun: f.gubun === '선상' ? '선상' : '갯바위', date: okDate(f.date) ? f.date : '', dist: Number.isFinite(f.dist) ? f.dist : null,
       sp: f.sp.filter(s => s && typeof s.name === 'string').map(s => ({ name: s.name.slice(0, 20), am: s10(s.am), pm: s10(s.pm) })) };
   }
   function cleanTideK(k) {
     if (!k || typeof k !== 'object' || typeof k.name !== 'string' || !Array.isArray(k.ex)) return null;
-    const ex = k.ex.filter(e => e && (e.type === 'high' || e.type === 'low') && /^\d\d:\d\d$/.test(e.time))
+    const ex = k.ex.filter(e => e && (e.type === 'high' || e.type === 'low') && typeof e.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(e.time))
       .map(e => ({ type: e.type, time: e.time, cm: Number.isFinite(e.cm) ? e.cm : null }));
     return ex.length ? { key: typeof k.key === 'string' ? k.key.slice(0, 40) : '', name: k.name.slice(0, 20), dist: Number.isFinite(k.dist) ? k.dist : null, ex } : null;
   }
@@ -450,7 +480,7 @@
     ["선상","하리항남서(14km)",35.0104,129.0445]];
   // </stations>
 
-  const Lib = { lunarDay, mulIndex, mulddae, dayNum, dateOf, readExif, exifTime, windDir, wxText, tideExtremes, hhmm, toHour, summarize, similarTrips, distKm, timelineVisits, tripCandidates, okId, cleanTrip, blurPoint, shareTrip, readShare, backupShared,
-    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, REGIONS, coastSpots, dayHours, dayRange, rows3, bestFish, cleanSpot };
+  const Lib = { lunarDay, mulIndex, mulddae, dayNum, dateOf, readExif, exifTime, windDir, wxText, tideExtremes, hhmm, toHour, fishSpan, summarize, similarTrips, distKm, timelineVisits, tripCandidates, okId, cleanTrip, blurPoint, shareTrip, readShare, backupShared,
+    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, cleanSpot };
   if (typeof module !== 'undefined') module.exports = Lib; else root.Lib = Lib;
 })(this);
