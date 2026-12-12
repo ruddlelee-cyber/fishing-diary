@@ -53,9 +53,17 @@ const DB = (() => {
   };
 })();
 const Settings = {
-  get: () => { try { return JSON.parse(localStorage.getItem('fd-settings') || '{}'); } catch { return {}; } },
+  get: () => { try { const v = JSON.parse(localStorage.getItem('fd-settings') || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }, // 저장값이 null·숫자여도 앱이 안 멈추게
   set(patch) { localStorage.setItem('fd-settings', JSON.stringify({ ...this.get(), ...patch })); },
 };
+// 화면 밝기(사용자 "추천대로 진행" 12-12): 기본 어둡게, 설정에서 밝게. 첫 그림은 index.html 머리 스크립트가 맞춤
+function applyTheme() {
+  const t = Settings.get().theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  $('meta[name=theme-color]').setAttribute('content', t === 'light' ? '#0f3b4c' : '#0c2530');
+}
+applyTheme();
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(); // 지도(Leaflet) 색은 CSS 변수에서 읽음
 
 // ── 화면 공통 ──
 const app = $('#app');
@@ -340,7 +348,7 @@ async function viewMap() {
   for (const ts of fspots.values()) {
     const t0 = ts[0], ll = [t0.lat, t0.lon], name = ((ts.find(t => t.place) || {}).place || '장소 없음') + (t0.blurred ? ' 근처' : '');
     fpts.push(ll);
-    if (t0.blurred) L.circle(ll, { radius: 2000, color: '#1f6680', weight: 2, dashArray: '6 6', fillColor: '#2f7f9a', fillOpacity: 0.08, interactive: false }).addTo(friends);
+    if (t0.blurred) L.circle(ll, { radius: 2000, color: cssv('--tide-ink'), weight: 2, dashArray: '6 6', fillColor: cssv('--tide'), fillOpacity: 0.08, interactive: false }).addTo(friends);
     L.marker(ll, { title: `${t0.from}${iga(t0.from)} 보낸 기록, ${name}, ${ts.length}건`, icon: L.divIcon({ className: 'pin friend', html: `<b>${esc([...t0.from][0])}</b>`, iconSize: [40, 40] }) })
       .bindPopup(`<div class="pop"><b>${esc(name)}</b><small>${esc(t0.from)}${iga(t0.from)} 보낸 기록${t0.blurred ? ' · 위치 1~2km 흐림' : ''}</small>${ts.map(t => `<a href="#/r/${t.id}">${md(t.date)} · ${Lib.mulddae(t.date)} · ${fishN(t) ? `조과 ${fishN(t)}마리` : '꽝'}</a>`).join('')}</div>`)
       .addTo(friends);
@@ -525,8 +533,8 @@ async function viewSpotAdd() {
     $('#pk-box').hidden = !open; $('#pk-map').setAttribute('aria-expanded', open);
     if (!open || pm) return;
     pm = baseMap($('#pk-m')).setView(trips[0] ? [trips[0].lat, trips[0].lon] : [36.5, 126.4], trips[0] ? 11 : 8);
-    const cv = L.canvas();
-    for (const p of PTS) L.circleMarker([p[10], p[11]], { renderer: cv, radius: 6, color: '#fff', weight: 1.5, fillColor: p[1] === '선상' ? '#2f7f9a' : '#0f3b4c', fillOpacity: 0.9, bubblingMouseEvents: false })
+    const cv = L.canvas(), rock = cssv('--pt-rock'), boat = cssv('--pt-boat');
+    for (const p of PTS) L.circleMarker([p[10], p[11]], { renderer: cv, radius: 6, color: '#fff', weight: 1.5, fillColor: p[1] === '선상' ? boat : rock, fillOpacity: 0.9, bubblingMouseEvents: false })
       .bindPopup(`<div class="pop"><b>${esc(p[4])}</b><small>${esc(ptSub(p))}</small><a href="#/sp/${p[0]}">자세히 보기</a></div>`).addTo(pm);
     pin = L.marker([0, 0], { draggable: true, title: '고른 자리', icon: L.divIcon({ className: 'pickpin', html: '<svg viewBox="0 0 24 24"><path d="M12 22s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="10" r="2.6"/></svg>', iconSize: [44, 44], iconAnchor: [22, 42] }) });
     const put = p => { ll = { lat: +p.lat.toFixed(5), lon: +p.lng.toFixed(5) }; pin.setLatLng(p).addTo(pm); $('#pk-ll').textContent = `${ll.lat}, ${ll.lon} · ${sub(ll)}`; };
@@ -729,9 +737,9 @@ function tideSvg(levels, t, catches, extremes, khoaEx) { // khoaEx: 만조·간�
     ${s != null ? `<rect x="${x(s)}" y="${T - 10}" width="${Math.max(2, x(e) - x(s))}" height="${H - T - B + 10}" fill="var(--fished)"/>` : ''}
     <path d="${d}L${pts[pts.length - 1][0]},${H - B}L${pts[0][0]},${H - B}Z" fill="var(--tide-fill)" fill-opacity=".85"/>
     <path d="${d}" fill="none" stroke="var(--tide)" stroke-width="2.5"/>
-    ${[0, 6, 12, 18, 24].map(h => `<text x="${x(h)}" y="${H - 8}" font-size="12.5" fill="#55626a" text-anchor="${h === 24 ? 'end' : 'middle'}">${h}시</text>`).join('')}
-    ${extremes.map(ex => `<text x="${Math.min(W - 34, Math.max(34, x(ex.hour)))}" y="${ex.type === 'high' ? y(ex.level) - 8 : y(ex.level) + 17}" font-size="12.5" font-weight="600" fill="#1f6680" text-anchor="middle">${ex.type === 'high' ? '만조' : '간조'} ${Lib.hhmm(ex.hour)}</text>`).join('')}
-    ${bites.map(h => `<circle cx="${x(h)}" cy="${y(at(h))}" r="5" fill="var(--accent)" stroke="#fff" stroke-width="2"/>`).join('')}
+    ${[0, 6, 12, 18, 24].map(h => `<text x="${x(h)}" y="${H - 8}" font-size="12.5" fill="var(--muted)" text-anchor="${h === 24 ? 'end' : 'middle'}">${h}시</text>`).join('')}
+    ${extremes.map(ex => `<text x="${Math.min(W - 34, Math.max(34, x(ex.hour)))}" y="${ex.type === 'high' ? y(ex.level) - 8 : y(ex.level) + 17}" font-size="12.5" font-weight="600" fill="var(--tide-ink)" text-anchor="middle">${ex.type === 'high' ? '만조' : '간조'} ${Lib.hhmm(ex.hour)}</text>`).join('')}
+    ${bites.map(h => `<circle cx="${x(h)}" cy="${y(at(h))}" r="5" fill="var(--accent)" stroke="var(--card)" stroke-width="2"/>`).join('')}
   </svg>`;
 }
 
@@ -951,6 +959,9 @@ async function viewSettings() {
   app.innerHTML = `
     ${bar('설정', `<button class="ib" id="back" aria-label="뒤로">${ICON('left')}</button>`)}
     <main>
+      <div class="sec-t">화면</div>
+      <div class="kinds th" role="group" aria-label="화면 밝기" style="padding-top:0">${[['dark', '어둡게'], ['light', '밝게']].map(([v, t]) => `<button class="kind" data-th="${v}" aria-pressed="${(s.theme === 'light' ? 'light' : 'dark') === v}">${t}</button>`).join('')}</div>
+      <p class="note">기본은 어둡게. 한낮 햇빛 아래서 잘 안 보이면 밝게로 바꿔.</p>
       <div class="sec-t">국립해양조사원 인증키</div>
       <form id="kf" style="padding:0 16px">
         <label for="key" style="font-size:14px;font-weight:600">공공데이터포털 인증키(일반 인증키)</label>
@@ -983,6 +994,7 @@ async function viewSettings() {
       <p class="src">날씨·바다: Open-Meteo.com (CC BY 4.0, 비상업 무료) · 물때: 음력으로 계산한 서해 7물때식(음력 8·23일 조금) · 입질 예보(바다낚시지수)·만조·간조: 국립해양조사원(공공누리 1유형) · 지도: © OpenStreetMap contributors (ODbL), Leaflet(BSD-2)</p>
     </main>`;
   $('#back').onclick = () => goBack('#/');
+  app.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { Settings.set({ theme: b.dataset.th }); applyTheme(); app.querySelectorAll('[data-th]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   $('#kf').onsubmit = async e => {
     e.preventDefault();
     const key = $('#key').value.trim();
