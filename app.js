@@ -465,8 +465,9 @@ const ptSub = p => [p[1], p[5], p[6], ptFish(p).map(f => f[0]).join('·')].filte
 const KINDS = ['방파제', '갯바위', '선착장', '해변', '기타'];
 const winText = w => w.map(([a, b]) => `${Lib.hhmm(a)}~${Lib.hhmm(Math.min(b, 23.99))}`).join(' · ');
 const PT_SRC = '포인트 정보: 해양수산부 공동활용체계 갯바위·선상 낚시포인트(공공데이터포털, 갯바위 2022년 말·선상 2023년 말 기준)';
-// 출조지 고르기: 내 포인트(기록한 곳·지도에서 찍은 곳) + 지역마다 공공 낚시 포인트(섬·해역 묶음) + 항구·섬 예보지점 150곳. 별표로 넣고 뺌
-let spTab = '경기·인천', spKind = '전부';
+// 출조지 고르기(사용자 "즐겨찾기 해놓은건 다 상단으로"·"목록은 … 누르면 쭉 나오는걸로", ⑥-I 12-13): 위에서 ★즐겨찾기(별표 전부, 탭 상관없음) → 지도에서 찍기 → 접힌 '목록에서 고르기'
+// 목록 = 별표 뺀 내 포인트(기록한 곳·지도에서 찍은 곳) + 지역마다 공공 낚시 포인트(섬·해역 묶음) + 항구·섬 예보지점 150곳
+let spTab = '경기·인천', spKind = '전부', spOpen = false; // spOpen: 목록 펼침, 포인트를 보고 돌아와도 그대로
 async function viewSpotAdd() {
   const trips = (await DB.all('trips')).filter(t => t.place && t.lat != null).sort((a, b) => b.date.localeCompare(a.date));
   const mine = new Map();
@@ -479,29 +480,51 @@ async function viewSpotAdd() {
   const row = (s, text) => { const on = starred().some(x => x.id === s.id);
     return `<div class="pk"><a class="i" href="#/sp/${encodeURIComponent(s.id)}"><b>${esc(s.name)}</b><span>${esc(text)}</span></a><button class="star" data-id="${esc(s.id)}" aria-pressed="${on}" aria-label="${esc(s.name)} 내 출조지에 ${on ? '넣음' : '넣기'}">${on ? '★' : '☆'}</button></div>`; };
   const mineRow = s => row(s, s.kind ? [s.kind, s.depth, s.bottom].filter(Boolean).join(' · ') : sub(s)), ptRow = p => row(ptSpot(p), ptSub(p)), stRow = s => row(s, sub(s));
+  const favs = starred(); // 즐겨찾기: 별을 빼도 이 화면을 나갈 때까지 줄을 남김(바로 다시 누를 수 있게)
+  const isFav = id => favs.some(f => f.id === id);
+  const favRow = s => (PT.has(s.id) ? ptRow(PT.get(s.id)) : mine.has(s.id) ? mineRow(mine.get(s.id)) : stRow(s));
+  // 즐겨찾기 지역 나눔(사용자 "즐겨찾기도 지역별로 나눌수있게", 12-13): 목록 탭과 같은 지역·순서
+  const REG = Object.keys(Lib.REGIONS), stReg = west.map(w => [w.region, w.lat, w.lon]);
+  const regionOf = s => (PT.has(s.id) ? PT.get(s.id)[2] : (west.find(w => w.id === s.id) || {}).region
+    || (Lib.nearest(stReg, s.lat, s.lon) || { row: ['기타'] }).row[0]); // shortcut: 내 포인트는 가장 가까운 예보지점의 지역, 지역 경계 근처에서 틀리면 시군 자료로 바꿈
   app.innerHTML = `
     ${bar('출조지 고르기', `<button class="ib" id="back" aria-label="뒤로">${ICON('left')}</button>`)}
     <main class="spadd">
-      <div class="search"><label for="sp-q" class="sr" style="position:absolute;left:-9999px">포인트·섬·항구 이름 찾기</label><input class="in" id="sp-q" type="search" placeholder="포인트·섬·항구 이름 찾기" autocomplete="off"></div>
-      <div class="tabs" role="group" aria-label="지역">${Object.keys(Lib.REGIONS).map(r => `<button class="tab" data-r="${r}" aria-pressed="${r === spTab}">${r}</button>`).join('')}</div>
-      <div class="kinds" role="group" aria-label="구분">${['전부', '갯바위', '선상', '항구·섬'].map(k => `<button class="kind" data-k="${k}" aria-pressed="${k === spKind}">${k}</button>`).join('')}</div>
-      <div id="sp-rows"></div>
+      <div class="sec-t">★ 즐겨찾기<small id="fav-n"></small></div>
+      <div id="fav"></div>
       <div class="actions"><button class="btn" id="pk-map" aria-expanded="false" aria-controls="pk-box">${ICON('pin')}목록에 없는 곳 · 지도에서 찍기</button></div>
       <div id="pk-box" hidden style="padding:0 16px">
         <div class="map pick" id="pk-m" aria-label="출조지 고르는 지도"></div>
         <p class="hint" id="pk-ll">점은 공공 낚시 포인트야(누르면 이름). 방파제처럼 목록에 없는 곳은 지도를 눌러 찍어.</p>
         <div class="addrow"><label for="pk-kind" class="sr" style="position:absolute;left:-9999px">구분</label><select class="fc-sel" id="pk-kind">${KINDS.map(k => `<option>${k}</option>`).join('')}</select><label for="pk-name" class="sr" style="position:absolute;left:-9999px">출조지 이름</label><input class="in" id="pk-name" maxlength="40" placeholder="이름 (예: 오천항 방파제)"><button class="btn pri" id="pk-add">넣기</button></div>
       </div>
+      <div class="actions"><button class="btn" id="sp-open" aria-expanded="${spOpen}" aria-controls="sp-box">목록에서 고르기<span class="chev" aria-hidden="true">${spOpen ? '▴' : '▾'}</span></button></div>
+      <div id="sp-box"${spOpen ? '' : ' hidden'}>
+        <div class="search"><label for="sp-q" class="sr" style="position:absolute;left:-9999px">포인트·섬·항구 이름 찾기</label><input class="in" id="sp-q" type="search" placeholder="포인트·섬·항구 이름 찾기" autocomplete="off"></div>
+        <div class="tabs" role="group" aria-label="지역">${Object.keys(Lib.REGIONS).map(r => `<button class="tab" data-r="${r}" aria-pressed="${r === spTab}">${r}</button>`).join('')}</div>
+        <div class="kinds" role="group" aria-label="구분">${['전부', '갯바위', '선상', '항구·섬'].map(k => `<button class="kind" data-k="${k}" aria-pressed="${k === spKind}">${k}</button>`).join('')}</div>
+        <div id="sp-rows"></div>
+      </div>
     </main>`;
+  const favN = () => { const n = starred().filter(s => isFav(s.id)).length; $('#fav-n').textContent = n ? `${n}곳` : ''; };
+  const drawFav = () => {
+    const by = new Map();
+    for (const s of favs) { const r = regionOf(s); by.set(r, [...(by.get(r) || []), s]); }
+    const regs = [...by.keys()].sort((a, b) => (REG.indexOf(a) + 1 || 99) - (REG.indexOf(b) + 1 || 99));
+    $('#fav').innerHTML = favs.length ? regs.map(r => `<div class="fav-r">${esc(r)}</div><div class="card">${by.get(r).map(favRow).join('')}</div>`).join('')
+      : '<div class="empty">아직 즐겨찾기가 없어.<br>지도에서 찍거나 목록에서 ☆를 누르면 여기 맨 위에 모여.</div>';
+    favN();
+  };
   const draw = () => {
     const q = $('#sp-q').value.trim();
     $('.tabs').hidden = $('.kinds').hidden = !!q;
     let h = '';
     if (q) {
       const l = [...[...mine.values()].filter(s => s.name.includes(q)).map(mineRow), ...PTS.filter(p => p[4].includes(q) || p[3].includes(q)).map(ptRow), ...west.filter(s => s.name.includes(q)).map(stRow)];
-      h = `<div class="sec-t">찾은 곳 ${l.length}</div>${l.length ? `<div class="card">${l.slice(0, 100).join('')}</div>${l.length > 100 ? '<p class="note">100곳까지만 보여. 이름을 더 넣어 좁혀 줘.</p>' : ''}` : '<div class="empty">그 이름은 목록에 없어. 아래 지도에서 찍어 넣어 줘.</div>'}`;
+      h = `<div class="sec-t">찾은 곳 ${l.length}</div>${l.length ? `<div class="card">${l.slice(0, 100).join('')}</div>${l.length > 100 ? '<p class="note">100곳까지만 보여. 이름을 더 넣어 좁혀 줘.</p>' : ''}` : '<div class="empty">그 이름은 목록에 없어. 위 \'지도에서 찍기\'로 넣어 줘.</div>'}`;
     } else {
-      if (mine.size) h += `<div class="sec-t">내 포인트</div><div class="card">${[...mine.values()].map(mineRow).join('')}</div>`;
+      const rest = [...mine.values()].filter(s => !isFav(s.id)); // 즐겨찾기에 있는 내 포인트는 위에만
+      if (rest.length) h += `<div class="sec-t">내 포인트</div><div class="card">${rest.map(mineRow).join('')}</div>`;
       if (spKind !== '항구·섬') {
         const groups = new Map(); // 섬·해역 묶음(points.js가 출조지 순서로 정렬해 둠)
         for (const p of PTS) if (p[2] === spTab && (spKind === '전부' || p[1] === spKind)) { if (!groups.has(p[3])) groups.set(p[3], []); groups.get(p[3]).push(p); }
@@ -513,18 +536,33 @@ async function viewSpotAdd() {
       if (spKind === '전부' || spKind === '항구·섬') h += `<div class="sec-t">항구·섬 예보지점 (${spTab === '남해' ? '서→동' : '북→남'})</div><div class="card">${west.filter(s => s.region === spTab).map(stRow).join('')}</div>`;
     }
     $('#sp-rows').innerHTML = h;
-    app.querySelectorAll('.star').forEach(b => b.onclick = () => {
-      const id = b.dataset.id, s = find(id);
-      if (!s) return;
-      const on = toggleStar(id, s);
-      b.setAttribute('aria-pressed', on); b.textContent = on ? '★' : '☆'; b.setAttribute('aria-label', `${s.name} 내 출조지에 ${on ? '넣음' : '넣기'}`);
-      toast(on ? `${s.name}을(를) 내 출조지에 넣었어.` : `${s.name}을(를) 뺐어.`);
-    });
+  };
+  // 별표: 즐겨찾기와 목록에 같은 곳이 있으면 둘 다 바꿈. 목록에서 새로 넣으면 즐겨찾기 맨 아래에 바로 붙음
+  $('.spadd').onclick = e => {
+    const b = e.target.closest('.star');
+    if (!b) return;
+    const id = b.dataset.id, s = find(id);
+    if (!s) return;
+    const on = toggleStar(id, s);
+    if (on && !isFav(id)) {
+      favs.push(s); drawFav();
+      // 내 포인트는 목록에서 빠지고 위로 올라감: 목록을 다시 그리고 포커스는 즐겨찾기의 같은 별로
+      if (mine.has(id) && spOpen && !$('#sp-q').value.trim()) { draw(); [...$('#fav').querySelectorAll('.star')].find(x => x.dataset.id === id)?.focus(); }
+    }
+    app.querySelectorAll('.star').forEach(x => { if (x.dataset.id !== id) return; x.setAttribute('aria-pressed', on); x.textContent = on ? '★' : '☆'; x.setAttribute('aria-label', `${s.name} 내 출조지에 ${on ? '넣음' : '넣기'}`); });
+    favN();
+    toast(on ? `${s.name}을(를) 내 출조지에 넣었어.` : `${s.name}을(를) 뺐어.`);
   };
   $('#sp-q').oninput = draw;
   app.querySelectorAll('.tab').forEach(b => b.onclick = () => { spTab = b.dataset.r; app.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
   app.querySelectorAll('.kind').forEach(b => b.onclick = () => { spKind = b.dataset.k; app.querySelectorAll('.kind').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
-  draw();
+  $('#sp-open').onclick = () => {
+    spOpen = !spOpen;
+    $('#sp-box').hidden = !spOpen; $('#sp-open').setAttribute('aria-expanded', spOpen); $('#sp-open .chev').textContent = spOpen ? '▴' : '▾';
+    if (spOpen) draw();
+  };
+  drawFav();
+  if (spOpen) draw();
   $('#back').onclick = () => goBack('#/sp');
   // 지도에서 찍기. 공공 포인트는 점으로(누르면 이름·자세히)
   let pm = null, pin = null, ll = null;
@@ -546,8 +584,8 @@ async function viewSpotAdd() {
     if (!ll) return toast('지도에서 자리를 먼저 찍어 줘.');
     if (!name) { toast('이름을 넣어 줘.'); $('#pk-name').focus(); return; }
     const s = { id: 'm:' + newId(), name, kind: $('#pk-kind').value, ...ll };
-    setSpots([...mySpots(), s]); mine.set(s.id, s);
-    $('#pk-name').value = ''; $('#sp-q').value = ''; draw();
+    setSpots([...mySpots(), s]); mine.set(s.id, s); favs.push(s); drawFav();
+    $('#pk-name').value = ''; $('#sp-q').value = ''; if (spOpen) draw();
     toast(`${name}을(를) 내 출조지에 넣었어.`);
   };
 }
@@ -605,6 +643,8 @@ async function viewSpot(rawId) {
     body += `<tr><th scope="row">${pad2(r.h)}시</th><td>${esc(r.weather) || '—'}</td><td>${r.temp == null ? '—' : fmt(r.temp, 0) + '°'}</td><td>${r.wind == null ? '—' : `${r.windDir || ''} ${fmt(r.wind)}`}</td><td>${fmt(r.wave)}</td><td>${r.sst == null ? '—' : fmt(r.sst) + '°'}</td></tr>`;
   }
   while (m < marks.length) body += mk(marks[m++]);
+  // 물결(사용자 "물때에 맞게 물결모양으로", ⑥-I): 출조 상세와 같은 그래프. 곡선은 Open-Meteo 모델 조위, 글자 시각은 키 있으면 국립해양조사원
+  const wave = tideSvg(i.day.sea_level_height_msl || [], {}, [], i.ex, !i.model && i.ex.length > 0);
   $('#sp-one').innerHTML = `
     ${infoHtml(p, s, i)}
     ${editable ? `<div class="actions" style="padding-top:8px"><button class="btn" id="ie" aria-expanded="false" aria-controls="ie-box">${ICON('edit')}${s.kind || s.depth || s.bottom || s.tide || s.memo ? '정보 고치기' : '정보 적기 (구분·수심·바닥·물때·메모)'}</button></div>
@@ -620,6 +660,7 @@ async function viewSpot(rawId) {
     ${recsHtml(spotTrips(s, trips))}
     <p class="tline">${Lib.mulddae(date)} · 만조 ${exText(i.ex, 'high')} · 간조 ${exText(i.ex, 'low')}</p>
     <p class="note" style="padding-top:2px">${i.model ? '만조·간조는 Open-Meteo 모델 조위로 찾은 값이야. 설정에 국립해양조사원 키를 넣으면 예보지점 값으로 보여 줘.' : i.st ? `만조·간조: 국립해양조사원 ${esc(i.st.row[1])} 예보지점(${nearTx(i.st) === '이 자리' ? '이 자리' : `여기서 ${fmt(i.st.dist, 0)}km`})` : ''}</p>
+    ${wave ? `<div class="chart">${wave}<div class="cap" aria-hidden="true"><span>조위(모델)</span></div></div>` : ''}
     ${have ? `<div class="hr"><table><caption>${md(date)} 3시간 간격 날씨와 바다</caption>
       <thead><tr><th scope="col">시간</th><th scope="col">날씨</th><th scope="col">기온</th><th scope="col">바람 m/s</th><th scope="col">파고 m</th><th scope="col">수온</th></tr></thead><tbody>${body}</tbody></table></div>`
       : '<div class="empty">이 날 날씨·바다 예보를 못 가져왔어. 연결을 확인해 줘.</div>'}

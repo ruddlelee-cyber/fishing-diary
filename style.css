@@ -291,6 +291,12 @@ main > .actions{padding:0 16px}
 .recs{margin:8px 16px 0;padding:10px 14px;border-radius:12px;background:var(--tide-soft);color:var(--tide-ink);font-size:14px;line-height:1.5}
 .recs a{display:block;padding:10px 0 2px;color:var(--tide-ink)}
 #sp-one > .actions{padding:0 16px;margin:12px 0 0}
+/* 출조지 고르기 정리(⑥-I): 즐겨찾기 밑에 지도·목록 단추를 붙여 쌓음, 펼친 단추는 눌림 색 */
+.spadd > .actions{margin:12px 0 8px}
+.spadd > .actions .btn[aria-expanded="true"]{background:var(--tide-soft);border-color:var(--tide);color:var(--tide-ink);font-weight:600}
+.spadd .chev{margin-left:2px;font-size:13px}
+.fav-r{padding:14px 20px 6px;font-size:13px;font-weight:700;color:var(--tide-ink)}
+.fav-r:first-child{padding-top:0}
 #ie-box .f{margin-top:12px}
 .pinfo .now + small{display:block;margin-top:2px}
 /* 지도·팝업(Leaflet 기본 흰색을 색 변수로). 다크에선 OSM 타일을 화면에서만 어둡게 뒤집음(타일 파일·출처 표시는 그대로) */
