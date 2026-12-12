@@ -399,10 +399,57 @@
     windDir: at(day.wind_direction_10m, h) == null ? null : windDir(day.wind_direction_10m[h]), wave: at(day.wave_height, h), sst: at(day.sea_surface_temperature, h) }));
   // 그날 어종 중 오전·오후 높은 단계가 가장 높은 어종 하나(같으면 앞 순서) → { s, v }
   const bestFish = sp => (sp || []).reduce((b, s) => { const v = Math.max(fishLevel(s.am), fishLevel(s.pm)); return !b || v > b.v ? { s, v } : b; }, null);
-  // 내 출조지(설정·백업으로 오가는 값) 모양 확인
-  const cleanSpot = s => (s && typeof s === 'object' && typeof s.id === 'string' && s.id && typeof s.name === 'string' && s.name.trim()
-    && Number.isFinite(s.lat) && Number.isFinite(s.lon) && Math.abs(s.lat) <= 90 && Math.abs(s.lon) <= 180
-    ? { id: s.id.slice(0, 60), name: s.name.trim().slice(0, 40), lat: s.lat, lon: s.lon } : null);
+  // 내 출조지(설정·백업으로 오가는 값) 모양 확인. 내가 찍은 포인트는 구분·수심·바닥·좋은 물때·메모를 더 가질 수 있음(사용자 "A", 12-12)
+  const SPOT_TX = { kind: 20, depth: 40, bottom: 40, tide: 40, memo: 300 };
+  const cleanSpot = s => {
+    if (!(s && typeof s === 'object' && typeof s.id === 'string' && s.id && typeof s.name === 'string' && s.name.trim()
+      && Number.isFinite(s.lat) && Number.isFinite(s.lon) && Math.abs(s.lat) <= 90 && Math.abs(s.lon) <= 180)) return null;
+    const o = { id: s.id.slice(0, 60), name: s.name.trim().slice(0, 40), lat: s.lat, lon: s.lon };
+    for (const [k, n] of Object.entries(SPOT_TX)) if (typeof s[k] === 'string' && s[k].trim()) o[k] = s[k].trim().slice(0, n);
+    if (s.off === true) o.off = true; // 별표만 뺀 내 포인트(정보는 남김)
+    return o;
+  };
+  // 좋은 물때 글 → 그날 시각 구간 [[시작, 끝], …](시간, 0~24). 물 흐름 말(초들물~중날물, 들물, 만조 전후 …)만 셈.
+  // 날짜로 말하는 것(조금·사리·n물), 상관없음, 들물·날물 둘 다(하루 내내)는 []. ex = 그날 만조·간조 [{ type, hour }]
+  // 물 흐름 위치: 간조 0 → 만조 1 → 다음 간조 2, 초·중·끝은 그 사이를 셋으로 나눔
+  const PH = { 간조: [0, 0], 초들물: [0, 1 / 3], 중들물: [1 / 3, 2 / 3], 끝들물: [2 / 3, 1], 들물: [0, 1], 만조: [1, 1], 초날물: [1, 4 / 3], 중날물: [4 / 3, 5 / 3], 끝날물: [5 / 3, 2], 날물: [1, 2] };
+  const PW = '(초들물|중들물|끝들물|들물|초날물|중날물|끝날물|날물|만조|간조)', PRE = new RegExp(`^${PW}(?:~${PW})?(?:전후)?$`);
+  function tideWindows(text, ex) {
+    const t = String(text || '').replace(/썰물/g, '날물').replace(/중날(?!물)/g, '중날물').replace(/만조시/g, '만조').replace(/\s/g, '').replace(/전·후/g, '전후');
+    const seq = (Array.isArray(ex) ? ex : []).filter(e => e && Number.isFinite(e.hour) && (e.type === 'high' || e.type === 'low')).map(e => ({ type: e.type, hour: e.hour })).sort((a, b) => a.hour - b.hour);
+    if (!seq.length || seq.some((e, i) => i && e.type === seq[i - 1].type)) return []; // 만조·간조가 번갈아 오지 않으면(빠진 값) 셈 안 함
+    const HALF = 6.21; // 만조↔간조 평균 시간. 그날 밖(앞뒤 날)의 만조·간조를 짐작할 때만 씀
+    const flip = e => (e.type === 'high' ? 'low' : 'high');
+    while (seq[0].hour > -2 * HALF) seq.unshift({ type: flip(seq[0]), hour: seq[0].hour - HALF });
+    while (seq[seq.length - 1].hour < 24 + 2 * HALF) seq.push({ type: flip(seq[seq.length - 1]), hour: seq[seq.length - 1].hour + HALF });
+    const spans = [], pts = new Set();
+    let flood = false, ebb = false;
+    for (const part of t.split('·')) {
+      if (part === '정조전후') { pts.add('high'); pts.add('low'); continue; }
+      const m = PRE.exec(part);
+      if (!m) continue; // 날짜로 말하는 것·상관없음
+      if (!m[2] && (m[1] === '만조' || m[1] === '간조')) { pts.add(m[1] === '만조' ? 'high' : 'low'); continue; }
+      if (!m[2]) { flood = flood || m[1] === '들물'; ebb = ebb || m[1] === '날물'; }
+      const a = PH[m[1]][0]; let b = PH[m[2] || m[1]][1];
+      if (b <= a) b += 2;
+      spans.push([a, b]);
+    }
+    if (flood && ebb) return [];
+    // i번째 간조부터 물 흐름 위치 p를 시각으로(2를 넘으면 다음 간조부터)
+    const at = (i, p) => {
+      while (p > 2 && seq[i + 2]) { i += 2; p -= 2; }
+      const L0 = seq[i], H = seq[i + 1], L2 = seq[i + 2];
+      if (!H || !L2 || H.type !== 'high' || L2.type !== 'low') return null;
+      return p <= 1 ? L0.hour + p * (H.hour - L0.hour) : H.hour + (p - 1) * (L2.hour - H.hour);
+    };
+    const out = [], add = (a, b) => { a = Math.max(0, a); b = Math.min(24, b); if (b > a) out.push([a, b]); };
+    seq.forEach((e, i) => {
+      if (e.type === 'low') for (const [a, b] of spans) { const s = at(i, a), f = at(i, b); if (s != null && f != null) add(s, f); }
+      if (pts.has(e.type)) add(e.hour - 1, e.hour + 1);
+    });
+    out.sort((x, y) => x[0] - y[0]);
+    return out.reduce((m, w) => { const l = m[m.length - 1]; if (l && w[0] <= l[1]) l[1] = Math.max(l[1], w[1]); else m.push(w); return m; }, []);
+  }
 
   // 기록에 붙여 둔 예보(백업으로 오가는 값) 모양 확인
   function cleanFish(f) {
@@ -481,6 +528,6 @@
   // </stations>
 
   const Lib = { lunarDay, mulIndex, mulddae, dayNum, dateOf, readExif, exifTime, windDir, wxText, tideExtremes, hhmm, toHour, fishSpan, summarize, similarTrips, distKm, timelineVisits, tripCandidates, okId, cleanTrip, blurPoint, shareTrip, readShare, backupShared,
-    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, cleanSpot };
+    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, cleanSpot, tideWindows };
   if (typeof module !== 'undefined') module.exports = Lib; else root.Lib = Lib;
 })(this);

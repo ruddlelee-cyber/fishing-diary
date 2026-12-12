@@ -359,6 +359,16 @@ async function viewMap() {
 // ── 출조지 비교(사용자 "서해 전부"·"동해와 남해도 넣어줘", A안 12-12): 별표한 내 출조지를 날짜 하나로. 자료는 지금과 같음(국립해양조사원·Open-Meteo) ──
 const mySpots = () => (Settings.get().spots || []).map(Lib.cleanSpot).filter(Boolean);
 const setSpots = list => Settings.set({ spots: list });
+// 별표 = 출조지 비교에 넣음. 내가 찍은 곳(m:)·정보를 적은 곳은 별표를 빼도 off로 남김(지우기는 그 곳 화면에서 따로)
+const starred = () => mySpots().filter(s => !s.off);
+const keepSpot = s => s.id.startsWith('m:') || ['kind', 'depth', 'bottom', 'tide', 'memo'].some(k => s[k]);
+function toggleStar(id, s) {
+  const cur = mySpots(), x = cur.find(c => c.id === id);
+  if (!x) setSpots([...cur, s]);
+  else if (x.off) setSpots(cur.map(c => (c.id === id ? { ...c, off: false } : c)));
+  else setSpots(keepSpot(x) ? cur.map(c => (c.id === id ? { ...c, off: true } : c)) : cur.filter(c => c.id !== id));
+  return starred().some(c => c.id === id);
+}
 const ROCKS = () => Lib.FISH_PTS.filter(p => p[0] === '갯바위'); // 방파제 지수가 없어 갯바위만(사용자 "선상 빼고 안내")
 const addDays = (s, n) => Lib.dateOf(Lib.dayNum(s) + n);
 // 날씨·바다: 좌표마다 오늘부터 7일 시간별을 한 번에 받아 두고 1시간 지나면 새로
@@ -403,7 +413,7 @@ function spDays(onPick) {
   return { html, bind: () => app.querySelectorAll('.day').forEach(b => b.onclick = () => { spDate = b.dataset.d; onPick(); }) };
 }
 async function viewSpots() {
-  const list = mySpots(), days = spDays(viewSpots), date = spDate;
+  const list = starred(), days = spDays(viewSpots), date = spDate;
   app.innerHTML = `
     ${bar('출조지 비교', `<button class="ib" id="back" aria-label="달력으로">${ICON('left')}</button>`, `<a class="ib" href="#/sp/add" aria-label="출조지 고르기">${ICON('plus')}</a>`)}
     ${days.html}
@@ -438,59 +448,86 @@ function spotCard(i) {
     ${b ? `<div class="fish"><small>입질 · ${esc(i.fp.row[1])} 갯바위 기준 ${fmt(i.fp.dist, 0)}km</small>${lvRow(b.s)}</div>` : `<div class="none">${esc(fishWhy(i))}</div>`}
   </a>`;
 }
-// 출조지 고르기: 내 장소(기록한 곳·지도에서 찍은 곳) + 서해·남해·동해 예보지점 150곳(지역별). 별표로 넣고 뺌
-let spTab = '경기·인천';
+// ── 낚시 포인트: 해양수산부 공공 파일(points.js, 사용자 "A" 12-12). [id, 구분, 지역 탭, 묶음, 이름, 수심, 바닥, 좋은 물때, 대상(어종:방법|…), 시군, 위도, 경도] ──
+const PTS = window.POINTS || [];
+const PT = new Map(PTS.map(p => [p[0], p]));
+const ptSpot = p => ({ id: p[0], name: p[4], lat: p[10], lon: p[11] });
+const ptFish = p => (p[8] ? p[8].split('|').map(x => x.split(':')) : []);
+const ptSub = p => [p[1], p[5], p[6], ptFish(p).map(f => f[0]).join('·')].filter(Boolean).join(' · ');
+const KINDS = ['방파제', '갯바위', '선착장', '해변', '기타'];
+const winText = w => w.map(([a, b]) => `${Lib.hhmm(a)}~${Lib.hhmm(Math.min(b, 23.99))}`).join(' · ');
+const PT_SRC = '포인트 정보: 해양수산부 공동활용체계 갯바위·선상 낚시포인트(공공데이터포털, 갯바위 2022년 말·선상 2023년 말 기준)';
+// 출조지 고르기: 내 포인트(기록한 곳·지도에서 찍은 곳) + 지역마다 공공 낚시 포인트(섬·해역 묶음) + 항구·섬 예보지점 150곳. 별표로 넣고 뺌
+let spTab = '경기·인천', spKind = '전부';
 async function viewSpotAdd() {
   const trips = (await DB.all('trips')).filter(t => t.place && t.lat != null).sort((a, b) => b.date.localeCompare(a.date));
   const mine = new Map();
   for (const t of trips) if (!mine.has('p:' + t.place)) mine.set('p:' + t.place, { id: 'p:' + t.place, name: t.place, lat: t.lat, lon: t.lon }); // 이름마다 가장 최근 좌표
-  for (const s of mySpots()) if (s.id.startsWith('m:')) mine.set(s.id, s);
+  for (const s of mySpots()) if (/^[mp]:/.test(s.id)) mine.set(s.id, s); // 저장해 둔 정보가 기록에서 만든 값보다 앞섬
   const west = Lib.coastSpots();
+  const find = id => mine.get(id) || (PT.has(id) ? ptSpot(PT.get(id)) : west.find(x => x.id === id));
   const sub = s => { const st = Lib.nearest(Lib.TIDE_STN, s.lat, s.lon), fp = Lib.nearest(ROCKS(), s.lat, s.lon);
     return `만조·간조 ${nearTx(st)} · ${fp.dist <= 40 ? `입질 ${fp.row[1]} ${fmt(fp.dist, 0)}km` : `입질 지수 없음(${fmt(fp.dist, 0)}km)`}`; };
-  const row = s => { const on = mySpots().some(x => x.id === s.id);
-    return `<div class="pk"><div class="i"><b>${esc(s.name)}</b><span>${esc(sub(s))}</span></div><button class="star" data-id="${esc(s.id)}" aria-pressed="${on}" aria-label="${esc(s.name)} 내 출조지에 ${on ? '넣음' : '넣기'}">${on ? '★' : '☆'}</button></div>`; };
+  const row = (s, text) => { const on = starred().some(x => x.id === s.id);
+    return `<div class="pk"><a class="i" href="#/sp/${encodeURIComponent(s.id)}"><b>${esc(s.name)}</b><span>${esc(text)}</span></a><button class="star" data-id="${esc(s.id)}" aria-pressed="${on}" aria-label="${esc(s.name)} 내 출조지에 ${on ? '넣음' : '넣기'}">${on ? '★' : '☆'}</button></div>`; };
+  const mineRow = s => row(s, s.kind ? [s.kind, s.depth, s.bottom].filter(Boolean).join(' · ') : sub(s)), ptRow = p => row(ptSpot(p), ptSub(p)), stRow = s => row(s, sub(s));
   app.innerHTML = `
     ${bar('출조지 고르기', `<button class="ib" id="back" aria-label="뒤로">${ICON('left')}</button>`)}
     <main class="spadd">
-      <div class="search"><label for="sp-q" class="sr" style="position:absolute;left:-9999px">항구·섬 이름 찾기</label><input class="in" id="sp-q" type="search" placeholder="항구·섬 이름 찾기" autocomplete="off"></div>
-      <div class="tabs" role="group" aria-label="지역">${Object.keys(Lib.REGIONS).map(r => `<button class="tab" data-r="${r}" aria-pressed="${r === spTab}">${r} ${Lib.REGIONS[r].length}</button>`).join('')}</div>
+      <div class="search"><label for="sp-q" class="sr" style="position:absolute;left:-9999px">포인트·섬·항구 이름 찾기</label><input class="in" id="sp-q" type="search" placeholder="포인트·섬·항구 이름 찾기" autocomplete="off"></div>
+      <div class="tabs" role="group" aria-label="지역">${Object.keys(Lib.REGIONS).map(r => `<button class="tab" data-r="${r}" aria-pressed="${r === spTab}">${r}</button>`).join('')}</div>
+      <div class="kinds" role="group" aria-label="구분">${['전부', '갯바위', '선상', '항구·섬'].map(k => `<button class="kind" data-k="${k}" aria-pressed="${k === spKind}">${k}</button>`).join('')}</div>
       <div id="sp-rows"></div>
       <div class="actions"><button class="btn" id="pk-map" aria-expanded="false" aria-controls="pk-box">${ICON('pin')}목록에 없는 곳 · 지도에서 찍기</button></div>
       <div id="pk-box" hidden style="padding:0 16px">
         <div class="map pick" id="pk-m" aria-label="출조지 고르는 지도"></div>
-        <p class="hint" id="pk-ll">지도를 눌러 자리를 찍어.</p>
-        <div class="addrow"><label for="pk-name" class="sr" style="position:absolute;left:-9999px">출조지 이름</label><input class="in" id="pk-name" maxlength="40" placeholder="이름 (예: 오천항 방파제)"><button class="btn pri" id="pk-add">넣기</button></div>
+        <p class="hint" id="pk-ll">점은 공공 낚시 포인트야(누르면 이름). 방파제처럼 목록에 없는 곳은 지도를 눌러 찍어.</p>
+        <div class="addrow"><label for="pk-kind" class="sr" style="position:absolute;left:-9999px">구분</label><select class="fc-sel" id="pk-kind">${KINDS.map(k => `<option>${k}</option>`).join('')}</select><label for="pk-name" class="sr" style="position:absolute;left:-9999px">출조지 이름</label><input class="in" id="pk-name" maxlength="40" placeholder="이름 (예: 오천항 방파제)"><button class="btn pri" id="pk-add">넣기</button></div>
       </div>
     </main>`;
   const draw = () => {
     const q = $('#sp-q').value.trim();
-    const hit = s => s.name.includes(q);
-    $('.tabs').hidden = !!q;
-    $('#sp-rows').innerHTML = q
-      ? (() => { const l = [...mine.values(), ...west].filter(hit); return `<div class="sec-t">찾은 곳 ${l.length}</div>${l.length ? `<div class="card">${l.map(row).join('')}</div>` : '<div class="empty">그 이름은 목록에 없어. 아래 지도에서 찍어 넣어 줘.</div>'}`; })()
-      : `${mine.size ? `<div class="sec-t">내 장소</div><div class="card">${[...mine.values()].map(row).join('')}</div>` : ''}
-        <div class="sec-t">예보지점 (${spTab === '남해' ? '서→동' : '북→남'})</div><div class="card">${west.filter(s => s.region === spTab).map(row).join('')}</div>`;
+    $('.tabs').hidden = $('.kinds').hidden = !!q;
+    let h = '';
+    if (q) {
+      const l = [...[...mine.values()].filter(s => s.name.includes(q)).map(mineRow), ...PTS.filter(p => p[4].includes(q) || p[3].includes(q)).map(ptRow), ...west.filter(s => s.name.includes(q)).map(stRow)];
+      h = `<div class="sec-t">찾은 곳 ${l.length}</div>${l.length ? `<div class="card">${l.slice(0, 100).join('')}</div>${l.length > 100 ? '<p class="note">100곳까지만 보여. 이름을 더 넣어 좁혀 줘.</p>' : ''}` : '<div class="empty">그 이름은 목록에 없어. 아래 지도에서 찍어 넣어 줘.</div>'}`;
+    } else {
+      if (mine.size) h += `<div class="sec-t">내 포인트</div><div class="card">${[...mine.values()].map(mineRow).join('')}</div>`;
+      if (spKind !== '항구·섬') {
+        const groups = new Map(); // 섬·해역 묶음(points.js가 출조지 순서로 정렬해 둠)
+        for (const p of PTS) if (p[2] === spTab && (spKind === '전부' || p[1] === spKind)) { if (!groups.has(p[3])) groups.set(p[3], []); groups.get(p[3]).push(p); }
+        for (const [area, ps] of groups) {
+          const n = ['갯바위', '선상'].map(k => [k, ps.filter(p => p[1] === k).length]).filter(x => x[1]).map(x => x.join(' ')).join(' · ');
+          h += `<div class="sec-t">${esc(area)}<small>${n}</small></div><div class="card">${ps.map(ptRow).join('')}</div>`;
+        }
+      }
+      if (spKind === '전부' || spKind === '항구·섬') h += `<div class="sec-t">항구·섬 예보지점 (${spTab === '남해' ? '서→동' : '북→남'})</div><div class="card">${west.filter(s => s.region === spTab).map(stRow).join('')}</div>`;
+    }
+    $('#sp-rows').innerHTML = h;
     app.querySelectorAll('.star').forEach(b => b.onclick = () => {
-      const id = b.dataset.id, cur = mySpots();
-      if (cur.some(x => x.id === id)) setSpots(cur.filter(x => x.id !== id));
-      else { const s = mine.get(id) || west.find(x => x.id === id); if (s) setSpots([...cur, { id: s.id, name: s.name, lat: s.lat, lon: s.lon }]); }
-      const on = mySpots().some(x => x.id === id), s = mine.get(id) || west.find(x => x.id === id);
+      const id = b.dataset.id, s = find(id);
+      if (!s) return;
+      const on = toggleStar(id, s);
       b.setAttribute('aria-pressed', on); b.textContent = on ? '★' : '☆'; b.setAttribute('aria-label', `${s.name} 내 출조지에 ${on ? '넣음' : '넣기'}`);
       toast(on ? `${s.name}을(를) 내 출조지에 넣었어.` : `${s.name}을(를) 뺐어.`);
     });
   };
   $('#sp-q').oninput = draw;
   app.querySelectorAll('.tab').forEach(b => b.onclick = () => { spTab = b.dataset.r; app.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
+  app.querySelectorAll('.kind').forEach(b => b.onclick = () => { spKind = b.dataset.k; app.querySelectorAll('.kind').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
   draw();
   $('#back').onclick = () => goBack('#/sp');
-  // 지도에서 찍기
+  // 지도에서 찍기. 공공 포인트는 점으로(누르면 이름·자세히)
   let pm = null, pin = null, ll = null;
   $('#pk-map').onclick = () => {
     const open = $('#pk-box').hidden;
     $('#pk-box').hidden = !open; $('#pk-map').setAttribute('aria-expanded', open);
     if (!open || pm) return;
     pm = baseMap($('#pk-m')).setView(trips[0] ? [trips[0].lat, trips[0].lon] : [36.5, 126.4], trips[0] ? 11 : 8);
+    const cv = L.canvas();
+    for (const p of PTS) L.circleMarker([p[10], p[11]], { renderer: cv, radius: 6, color: '#fff', weight: 1.5, fillColor: p[1] === '선상' ? '#2f7f9a' : '#0f3b4c', fillOpacity: 0.9, bubblingMouseEvents: false })
+      .bindPopup(`<div class="pop"><b>${esc(p[4])}</b><small>${esc(ptSub(p))}</small><a href="#/sp/${p[0]}">자세히 보기</a></div>`).addTo(pm);
     pin = L.marker([0, 0], { draggable: true, title: '고른 자리', icon: L.divIcon({ className: 'pickpin', html: '<svg viewBox="0 0 24 24"><path d="M12 22s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="10" r="2.6"/></svg>', iconSize: [44, 44], iconAnchor: [22, 42] }) });
     const put = p => { ll = { lat: +p.lat.toFixed(5), lon: +p.lng.toFixed(5) }; pin.setLatLng(p).addTo(pm); $('#pk-ll').textContent = `${ll.lat}, ${ll.lon} · ${sub(ll)}`; };
     pm.on('click', e => put(e.latlng));
@@ -500,24 +537,52 @@ async function viewSpotAdd() {
     const name = $('#pk-name').value.trim();
     if (!ll) return toast('지도에서 자리를 먼저 찍어 줘.');
     if (!name) { toast('이름을 넣어 줘.'); $('#pk-name').focus(); return; }
-    const s = { id: 'm:' + newId(), name, ...ll };
+    const s = { id: 'm:' + newId(), name, kind: $('#pk-kind').value, ...ll };
     setSpots([...mySpots(), s]); mine.set(s.id, s);
     $('#pk-name').value = ''; $('#sp-q').value = ''; draw();
     toast(`${name}을(를) 내 출조지에 넣었어.`);
   };
 }
-// 출조지 한 곳: 3시간 간격 표 사이에 만조·간조를 끼우고, 아래에 어종별 입질
+// 이 자리 내 기록: 위치가 있는 기록마다 0.5km 안에서 가장 가까운 곳(공공 포인트·내 출조지·예보지점) 하나에만 붙임. 기록한 장소 이름(p:)은 이름이 같아도 붙임
+function spotTrips(s, trips) {
+  const cands = [...PTS.map(q => [q[0], q[10], q[11]]), ...mySpots().map(x => [x.id, x.lat, x.lon]), ...Lib.coastSpots().map(x => [x.id, x.lat, x.lon])]; // 보는 화면과 상관없이 같은 후보
+  return trips.filter(t => (s.id.startsWith('p:') && t.place === s.name)
+    || (t.lat != null && (n => n && n.dist <= 0.5 && n.row[0] === s.id)(Lib.nearest(cands, t.lat, t.lon)))).sort((a, b) => b.date.localeCompare(a.date));
+}
+function recsHtml(ts) {
+  if (!ts.length) return '<div class="recs">이 자리 내 기록은 아직 없어. 여기서 기록하면 여기 쌓여.</div>';
+  const c = {};
+  for (const t of ts) for (const [sp, n] of speciesCount(t)) c[sp] = (c[sp] || 0) + n;
+  const fish = Object.entries(c).sort((a, b) => b[1] - a[1]).map(([sp, n]) => `${sp} ${n}마리`).join(' · ');
+  return `<div class="recs"><b>이 자리 내 기록 ${ts.length}번</b>${fish ? ` · ${esc(fish)}` : ' · 다 꽝'}
+    ${ts.slice(0, 5).map(t => `<a href="#/t/${t.id}">${md(t.date)} · ${Lib.mulddae(t.date)} · ${fishN(t) ? `조과 ${fishN(t)}마리` : '꽝'}</a>`).join('')}</div>`;
+}
+// 포인트 정보 칸: 공공 포인트는 파일 값, 내가 찍은 곳은 내가 적은 값. 좋은 물때는 그날 만조·간조로 시각을 셈
+function infoHtml(p, s, i) {
+  const r = (k, v) => (v ? `<div class="row"><small>${k}</small><span>${v}</span></div>` : '');
+  const tide = p ? p[7] : s.tide, w = tide ? Lib.tideWindows(tide, i.ex) : [];
+  const tideV = tide ? `${esc(tide)}${w.length ? `<span class="now">${+i.date.slice(8)}일 ${winText(w)}</span><small>그날 만조·간조를 셋으로 나눠 셈한 대략값${i.model ? '(모델 조위)' : ''}</small>` : ''}` : '';
+  const rows = p
+    ? r('구분', esc(`${p[1]} · ${p[9]}`)) + r('수심·바닥', esc([p[5], p[6]].filter(Boolean).join(' · '))) + r('좋은 물때', tideV)
+      + r('대상', ptFish(p).map(([f, m]) => `${esc(f)} <small>${esc(m)}</small>`).join('<br>')) + r('주의', esc((PTS.notes || {})[p[3]] || ''))
+    : r('구분', esc(s.kind || '')) + r('수심·바닥', esc([s.depth, s.bottom].filter(Boolean).join(' · '))) + r('좋은 물때', tideV) + r('메모', esc(s.memo || '').replace(/\n/g, '<br>'));
+  return rows ? `<div class="pinfo">${rows}</div>` : '';
+}
+// 출조지 한 곳: 포인트 정보 · 이 자리 내 기록 · 3시간 간격 표(사이에 만조·간조) · 어종별 입질
 async function viewSpot(rawId) {
-  const id = decodeURIComponent(rawId), s = mySpots().find(x => x.id === id) || Lib.coastSpots().find(x => x.id === id);
+  const id = decodeURIComponent(rawId), p = PT.get(id), trips = await DB.all('trips');
+  let s = mySpots().find(x => x.id === id) || (p && ptSpot(p)) || Lib.coastSpots().find(x => x.id === id);
+  if (!s && id.startsWith('p:')) { const t = trips.filter(x => x.place === id.slice(2) && x.lat != null).sort((a, b) => b.date.localeCompare(a.date))[0]; if (t) s = { id, name: t.place, lat: t.lat, lon: t.lon }; }
   if (!s) { location.replace('#/sp'); return; }
-  const days = spDays(() => viewSpot(rawId)), date = spDate, on = () => mySpots().some(x => x.id === id);
+  const editable = !p && /^[mp]:/.test(id); // 내가 찍은 곳·기록한 장소: 정보를 내가 적음
+  const days = spDays(() => viewSpot(rawId)), date = spDate, on = () => starred().some(x => x.id === id);
   app.innerHTML = `
     ${bar(esc(s.name), `<button class="ib" id="back" aria-label="출조지 비교로">${ICON('left')}</button>`, `<button class="ib star-h" id="star" aria-pressed="${on()}" aria-label="내 출조지에 ${on() ? '넣음' : '넣기'}">${on() ? '★' : '☆'}</button>`)}
     ${days.html}
     <main><div id="sp-one" aria-live="polite"><p class="note">불러오는 중…</p></div></main>`;
   $('#back').onclick = () => goBack('#/sp');
   $('#star').onclick = () => {
-    setSpots(on() ? mySpots().filter(x => x.id !== id) : [...mySpots(), s]);
+    toggleStar(id, s);
     $('#star').setAttribute('aria-pressed', on()); $('#star').textContent = on() ? '★' : '☆'; $('#star').setAttribute('aria-label', `내 출조지에 ${on() ? '넣음' : '넣기'}`);
     toast(on() ? '내 출조지에 넣었어.' : '내 출조지에서 뺐어.');
   };
@@ -533,6 +598,18 @@ async function viewSpot(rawId) {
   }
   while (m < marks.length) body += mk(marks[m++]);
   $('#sp-one').innerHTML = `
+    ${infoHtml(p, s, i)}
+    ${editable ? `<div class="actions" style="padding-top:8px"><button class="btn" id="ie" aria-expanded="false" aria-controls="ie-box">${ICON('edit')}${s.kind || s.depth || s.bottom || s.tide || s.memo ? '정보 고치기' : '정보 적기 (구분·수심·바닥·물때·메모)'}</button></div>
+      <div id="ie-box" hidden style="padding:0 16px">
+        <div class="f"><label for="ie-kind">구분</label><select class="fc-sel" id="ie-kind"><option value="">고르지 않음</option>${KINDS.map(k => `<option${k === s.kind ? ' selected' : ''}>${k}</option>`).join('')}</select></div>
+        <div class="f"><label for="ie-depth">수심</label><input class="in" id="ie-depth" maxlength="40" placeholder="예: 2~5m" value="${esc(s.depth || '')}"></div>
+        <div class="f"><label for="ie-bottom">바닥</label><input class="in" id="ie-bottom" maxlength="40" placeholder="예: 펄·모래" value="${esc(s.bottom || '')}"></div>
+        <div class="f"><label for="ie-tide">좋은 물때</label><input class="in" id="ie-tide" maxlength="40" placeholder="예: 초들물~중날물" value="${esc(s.tide || '')}"><p class="hint">들물·날물·초들물~중날물·만조 전후처럼 적으면 날마다 시각으로 바꿔 보여 줘.</p></div>
+        <div class="f"><label for="ie-memo">메모</label><textarea class="in" id="ie-memo" maxlength="300" placeholder="진입로, 주차, 자리 특징">${esc(s.memo || '')}</textarea></div>
+        <div class="actions"><button class="btn pri" id="ie-save">저장</button></div>
+        ${mySpots().some(x => x.id === id && keepSpot(x)) ? `<div class="actions" style="margin-top:0"><button class="btn danger" id="ie-del">${id.startsWith('m:') ? '이 포인트 지우기' : '적은 정보 지우기'}</button></div>` : ''}
+      </div>` : ''}
+    ${recsHtml(spotTrips(s, trips))}
     <p class="tline">${Lib.mulddae(date)} · 만조 ${exText(i.ex, 'high')} · 간조 ${exText(i.ex, 'low')}</p>
     <p class="note" style="padding-top:2px">${i.model ? '만조·간조는 Open-Meteo 모델 조위로 찾은 값이야. 설정에 국립해양조사원 키를 넣으면 예보지점 값으로 보여 줘.' : i.st ? `만조·간조: 국립해양조사원 ${esc(i.st.row[1])} 예보지점(${nearTx(i.st) === '이 자리' ? '이 자리' : `여기서 ${fmt(i.st.dist, 0)}km`})` : ''}</p>
     ${have ? `<div class="hr"><table><caption>${md(date)} 3시간 간격 날씨와 바다</caption>
@@ -540,7 +617,22 @@ async function viewSpot(rawId) {
       : '<div class="empty">이 날 날씨·바다 예보를 못 가져왔어. 연결을 확인해 줘.</div>'}
     <div class="sec-t">입질${i.fd ? ` · ${esc(i.fp.row[1])} 갯바위 기준 ${fmt(i.fp.dist, 0)}km` : ''}</div>
     ${i.fd ? `<div class="idx">${i.fd.sp.map(lvRow).join('')}</div>` : `<p class="note" style="padding-top:0">${esc(fishWhy(i))}</p>`}
-    <p class="src">날씨·바람·파고·수온: Open-Meteo.com 모델 값(CC BY 4.0, 1시간 단위로 받아 3시간마다 보여 줌) · 만조·간조·입질: 국립해양조사원(공공누리 1유형) · 물때: 서해 7물때식</p>`;
+    <p class="src">${p ? `${PT_SRC} · ` : ''}날씨·바람·파고·수온: Open-Meteo.com 모델 값(CC BY 4.0, 1시간 단위로 받아 3시간마다 보여 줌) · 만조·간조·입질: 국립해양조사원(공공누리 1유형) · 물때: 서해 7물때식</p>`;
+  if (!editable) return;
+  if ($('#ie-del')) $('#ie-del').onclick = () => {
+    if (!confirm(id.startsWith('m:') ? `'${s.name}'와 적어 둔 정보를 지울까? 되돌릴 수 없어.` : '이 곳에 적어 둔 정보를 지울까? 기록은 그대로야.')) return;
+    const cur = mySpots(), x = cur.find(c => c.id === id); // 기록한 장소(p:)는 정보만 지우고 별표는 그대로
+    setSpots(id.startsWith('m:') || x.off ? cur.filter(c => c.id !== id) : cur.map(c => (c.id === id ? { id, name: c.name, lat: c.lat, lon: c.lon } : c)));
+    toast('지웠어.');
+    if (id.startsWith('m:')) location.replace('#/sp/add'); else viewSpot(rawId);
+  };
+  $('#ie').onclick = () => { const open = $('#ie-box').hidden; $('#ie-box').hidden = !open; $('#ie').setAttribute('aria-expanded', open); if (open) $('#ie-kind').focus(); };
+  $('#ie-save').onclick = () => {
+    const v = k => $('#ie-' + k).value.trim(), info = { kind: v('kind'), depth: v('depth'), bottom: v('bottom'), tide: v('tide'), memo: v('memo') };
+    const cur = mySpots(), next = Lib.cleanSpot({ ...(cur.find(x => x.id === id) || {}), id: s.id, name: s.name, lat: s.lat, lon: s.lon, ...info }); // 별표 뺀 상태(off)는 그대로
+    setSpots(cur.some(x => x.id === id) ? cur.map(x => (x.id === id ? next : x)) : [...cur, next]); // 기록한 장소(p:)는 적으면 내 출조지에 들어감
+    toast('정보를 저장했어.'); viewSpot(rawId);
+  };
 }
 
 // ── 출조 상세 ──
@@ -706,9 +798,11 @@ async function viewEdit(id, presetDate, pre) { // pre: 타임라인 후보 {star
   };
   const setLoc = (lat, lon, src) => {
     t.lat = lat; t.lon = lon; locSrc = src; showLoc();
-    if (!touched.has('place') && !$('#place').value) { // 1.5km 안에 예전 기록이 있으면 그 장소 이름
+    if (!touched.has('place') && !$('#place').value) { // 0.5km 안에 포인트(내가 찍은 곳·공공)가 있으면 그 이름, 없으면 1.5km 안 예전 기록의 장소 이름
+      const pt = Lib.nearest([...mySpots().filter(s => s.id.startsWith('m:')).map(s => [s.name, s.lat, s.lon]), ...PTS.map(p => [p[4], p[10], p[11]])], lat, lon);
       const near = allTrips.filter(x => x.lat != null && x.place).map(x => [Lib.distKm(x, t), x.place]).sort((a, b) => a[0] - b[0])[0];
-      if (near && near[0] < 1.5) $('#place').value = near[1];
+      if (pt && pt.dist <= 0.5) $('#place').value = pt.row[0];
+      else if (near && near[0] < 1.5) $('#place').value = near[1];
     }
   };
   showLoc();
