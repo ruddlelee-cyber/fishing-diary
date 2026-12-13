@@ -147,6 +147,11 @@ form{padding:0 16px}
 .in{width:100%;height:48px;padding:0 12px;border:1px solid var(--field);border-radius:10px;background:var(--card);font-size:16px}
 textarea.in{height:auto;min-height:120px;padding:12px;line-height:1.6;resize:vertical}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* 아이폰 사파리: 시간 칸 자기 폭(최소 내용 폭)만큼 격자 칸이 안 줄어 화면 밖으로 나감(⑥-K, 점검/B_아이폰_8) */
+.two>div,.catch>div{min-width:0}
+.in[type=date],.in[type=time]{min-width:0;max-width:100%}
+.dt-f>label{font-size:17px;font-weight:700}
+.dt-f .in{font-size:18px;font-weight:600}
 .two label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
 .thumbs{display:flex;gap:8px;flex-wrap:wrap}
 .thumbs figure{position:relative;width:88px;height:88px;border-radius:10px;overflow:hidden;background:var(--thumb)}

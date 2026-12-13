@@ -401,6 +401,13 @@
   const bestFish = sp => (sp || []).reduce((b, s) => { const v = Math.max(fishLevel(s.am), fishLevel(s.pm)); return !b || v > b.v ? { s, v } : b; }, null);
   // 내 출조지(설정·백업으로 오가는 값) 모양 확인. 내가 찍은 포인트는 구분·수심·바닥·좋은 물때·메모를 더 가질 수 있음(사용자 "A", 12-12)
   const SPOT_TX = { kind: 20, depth: 40, bottom: 40, tide: 40, memo: 300 };
+  // 월 합계(사용자 "하루에 여러 포인트 다닐땐 어떻게 남김?", ⑥-K): 출조·꽝은 날 수(그날 다 합쳐 0마리면 꽝), 포인트는 장소 이름이 다른 곳 수(이름 없는 기록은 안 셈)
+  const monthSum = trips => {
+    const n = t => (t.skunk ? 0 : (t.catches || []).length), day = {};
+    for (const t of trips) day[t.date] = (day[t.date] || 0) + n(t);
+    return { days: Object.keys(day).length, places: new Set(trips.map(t => t.place).filter(Boolean)).size,
+      fish: trips.reduce((a, t) => a + n(t), 0), skunkDays: Object.values(day).filter(v => !v).length };
+  };
   const cleanSpot = s => {
     if (!(s && typeof s === 'object' && typeof s.id === 'string' && s.id && typeof s.name === 'string' && s.name.trim()
       && Number.isFinite(s.lat) && Number.isFinite(s.lon) && Math.abs(s.lat) <= 90 && Math.abs(s.lon) <= 180)) return null;
@@ -528,6 +535,6 @@
   // </stations>
 
   const Lib = { lunarDay, mulIndex, mulddae, dayNum, dateOf, readExif, exifTime, windDir, wxText, tideExtremes, hhmm, toHour, fishSpan, summarize, similarTrips, distKm, timelineVisits, tripCandidates, okId, cleanTrip, blurPoint, shareTrip, readShare, backupShared,
-    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, cleanSpot, tideWindows };
+    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, cleanSpot, tideWindows, monthSum };
   if (typeof module !== 'undefined') module.exports = Lib; else root.Lib = Lib;
 })(this);
