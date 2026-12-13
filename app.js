@@ -192,13 +192,16 @@ function lvRow(s) {
   const say = s.am && s.pm && s.am !== s.pm ? `${s.name} 오전 ${s.am}, 오후 ${s.pm}` : `${s.name} ${tx}`;
   return `<div class="lv${v >= 4 ? ' hi' : ''}" role="group" aria-label="${esc(say)}"><span class="nm" aria-hidden="true">${esc(s.name)}</span><span class="bars" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i${i <= v ? ' class="on"' : ''}></i>`).join('')}</span><span class="tx" aria-hidden="true">${esc(tx)}</span></div>`;
 }
-// 달력의 입질 예보 지점: 갯바위 지점만(선상 뺌). 고른 곳, 없으면 마지막 출조 장소에서 가장 가까운 곳. 거리는 마지막 출조 장소에서
+// 달력의 입질 예보 지점: 맨 위 내 출조지(즐겨찾기 전부, 사용자 "여기 목록에 내가 추가한포인트도 보이게", ⑥-J 12-13) → 갯바위 지점(선상 뺌)
+// 내 출조지는 가장 가까운 갯바위 지점 예보를 씀(40km 넘으면 출조지 비교처럼 안 붙임). 고른 곳, 없으면 마지막 출조 장소에서 가장 가까운 지점, 그다음 첫 즐겨찾기
 function fcPoints(trips) {
   const base = trips.filter(t => t.lat != null).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start))[0];
-  const pts = Lib.FISH_PTS.filter(p => p[0] === '갯바위' && p[2] != null).map(p => ({ p, v: `${p[0]}|${p[1]}`, d: base ? Lib.distKm(base, { lat: p[2], lon: p[3] }) : null }));
+  const rocks = Lib.FISH_PTS.filter(p => p[0] === '갯바위' && p[2] != null);
+  const pts = rocks.map(p => ({ p, v: `${p[0]}|${p[1]}`, d: base ? Lib.distKm(base, { lat: p[2], lon: p[3] }) : null }));
   pts.sort((a, b) => (base ? a.d - b.d : a.p[1].localeCompare(b.p[1], 'ko')));
-  const cur = pts.find(x => x.v === Settings.get().fcPt) || (base && pts.find(x => x.p[0] === '갯바위')) || null;
-  return { pts, base, cur };
+  const mine = starred().map(s => { const n = Lib.nearest(rocks, s.lat, s.lon); return n && { s, p: n.row, v: `내|${s.id}`, d: n.dist }; }).filter(Boolean);
+  const cur = [...mine, ...pts].find(x => x.v === Settings.get().fcPt) || (base && pts[0]) || mine[0] || null;
+  return { pts, mine, base, cur };
 }
 let fcAll = false;
 async function fillFc(trips) {
@@ -206,13 +209,15 @@ async function fillFc(trips) {
   if (!box) return;
   const body = $('#fc-b', box);
   if (!Settings.get().khoaKey) { body.innerHTML = '<p>국립해양조사원 인증키를 설정에 넣으면 어종별 입질 예보가 여기 나와.</p><div style="margin-top:10px"><a class="btn" href="#/s">설정 열기</a></div>'; return; }
-  const { pts, base, cur } = fcPoints(trips);
+  const { pts, mine, base, cur } = fcPoints(trips);
   if (!pts.length) { body.innerHTML = '<p>예보 지점 표가 아직 비어 있어.</p>'; return; }
-  const opt = x => `<option value="${esc(x.v)}"${x === cur ? ' selected' : ''}>${esc(x.p[1])}${x.d != null ? ` · ${fmt(x.d, 0)}km` : ''}</option>`;
-  const sel = `<select class="fc-sel" id="fc-pt" aria-label="예보 지점">${cur ? '' : '<option value="">지점 고르기</option>'}${pts.map(opt).join('')}</select>`;
+  const opt = x => `<option value="${esc(x.v)}"${x === cur ? ' selected' : ''}>${x.s ? `${esc(x.s.name)} · ${x.d <= 40 ? `${esc(x.p[1])} ${fmt(x.d, 0)}km` : '입질 지수 없음'}` : `${esc(x.p[1])}${x.d != null ? ` · ${fmt(x.d, 0)}km` : ''}`}</option>`;
+  const list = mine.length ? `<optgroup label="내 출조지">${mine.map(opt).join('')}</optgroup><optgroup label="예보 지점(갯바위)">${pts.map(opt).join('')}</optgroup>` : pts.map(opt).join('');
+  const sel = `<select class="fc-sel" id="fc-pt" aria-label="예보 지점">${cur ? '' : '<option value="">지점 고르기</option>'}${list}</select>`;
   $('.fc-h', box).insertAdjacentHTML('beforeend', sel);
   $('#fc-pt').onchange = e => { Settings.set({ fcPt: e.target.value }); $('#fc-pt').remove(); fillFc(trips); };
   if (!cur) { body.innerHTML = `<p>${base ? '' : '위치가 있는 출조 기록이 아직 없어. '}예보를 볼 지점을 골라 줘.</p>`; return; }
+  if (cur.s && cur.d > 40) { body.innerHTML = `<p>${esc(cur.s.name)}에서 가장 가까운 ${esc(cur.p[1])} 지점이 ${fmt(cur.d, 0)}km 떨어져 있어 입질 지수를 안 붙여(출조지 비교와 같은 기준).</p>`; return; }
   body.innerHTML = '<p>불러오는 중…</p>';
   const r = await fishFc(cur.p);
   if (!box.isConnected || $('#fc-pt').value !== cur.v) return; // 그사이 화면이나 지점이 바뀜
@@ -224,7 +229,7 @@ async function fillFc(trips) {
   const days = r.days.filter(d => d.date >= todayStr());
   if (!days.length) { body.innerHTML = '<p>이 지점 예보가 아직 없어.</p>'; return; }
   body.innerHTML = (fcAll ? days : days.slice(0, 3)).map(d => `<div class="fc-row"><div class="fc-day"><b>${+d.date.slice(8)}</b> ${wdOf(d.date)}<small>${Lib.mulddae(d.date)}</small></div><div class="fc-sp">${d.sp.map(lvRow).join('')}</div></div>`).join('') +
-    `<div class="fc-f"><span>국립해양조사원 바다낚시지수 · 방파제 지수가 따로 없어 가장 가까운 갯바위 기준이야${base ? ' · 거리는 마지막 출조 장소에서' : ''}</span>${days.length > 3 ? `<button class="lnk" id="fc-more" aria-expanded="${fcAll}">${fcAll ? '3일만 보기' : `${days.length}일 모두 보기`}</button>` : ''}</div>`;
+    `<div class="fc-f"><span>국립해양조사원 바다낚시지수 · ${cur.s ? `${esc(cur.s.name)}엔 지수가 따로 없어 가장 가까운 ${esc(cur.p[1])} 갯바위 지점(${fmt(cur.d, 0)}km) 기준이야` : `방파제 지수가 따로 없어 가장 가까운 갯바위 기준이야${base ? ' · 거리는 마지막 출조 장소에서' : ''}`}</span>${days.length > 3 ? `<button class="lnk" id="fc-more" aria-expanded="${fcAll}">${fcAll ? '3일만 보기' : `${days.length}일 모두 보기`}</button>` : ''}</div>`;
   if ($('#fc-more')) $('#fc-more').onclick = () => { fcAll = !fcAll; $('#fc-pt').remove(); fillFc(trips); };
 }
 // 저장된 원자료로 낚시한 시간대 요약을 다시 계산 (시간만 바꿔도 다시 안 불러오게)
