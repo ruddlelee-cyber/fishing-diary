@@ -8,11 +8,16 @@ const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const pad2 = n => String(n).padStart(2, '0');
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
 const wdOf = s => WD[new Date(Lib.dayNum(s) * 864e5).getUTCDay()];
-const md = s => `${+s.slice(5, 7)}월 ${+s.slice(8)}일`;
+const md = s => `${s.slice(0, 4) === todayStr().slice(0, 4) ? '' : `${s.slice(2, 4)}년 `}${+s.slice(5, 7)}월 ${+s.slice(8)}일`; // 올해가 아니면 연도(⑥-L 1년치 돌아보기)
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 const fmt = (v, d = 1) => (v == null || !isFinite(v) ? '—' : (+v).toFixed(d));
-const SPECIES = ['우럭', '쥐노래미', '광어', '농어', '주꾸미', '갑오징어', '감성돔', '볼락', '숭어', '고등어', '삼치', '참돔'];
+// 기본 어종: 잡아 본 어종이 없을 때 앞 8개가 단추로 나옴(서해에서 흔한 것 먼저)
+const SPECIES = ['우럭', '광어', '주꾸미', '망둥어', '쥐노래미', '농어', '갑오징어', '감성돔', '볼락', '숭어', '전어', '학꽁치', '고등어', '삼치', '참돔', '도다리', '붕장어'];
 const fishN = t => (t.skunk ? 0 : (t.catches || []).length);
+const isPlan = t => t.date > todayStr(); // 오늘 뒤 날짜 기록 = 출조 예정: 꽝·합계·비슷한 조건에서 뺌(⑥-L)
+const resTx = t => (isPlan(t) ? '예정' : fishN(t) ? `조과 ${fishN(t)}마리` : '꽝');
+const tspan = (t, sep = '–') => (t.start ? `${t.start}${t.end ? `${sep}${t.end}${t.end < t.start ? ' (다음 날)' : ''}` : ''}` : ''); // 끝이 시작보다 이르면 자정 넘김
+const jo = (s, a, b) => { const c = String(s).charCodeAt(String(s).length - 1) - 0xAC00; return c >= 0 && c < 11172 ? (c % 28 ? a : b) : `${a}(${b})`; }; // 받침 따라 을/를·이/가
 
 // ── 저장: IndexedDB(기록·사진), localStorage(설정) ──
 const DB = (() => {
@@ -195,7 +200,7 @@ function lvRow(s) {
 // 달력의 입질 예보 지점: 맨 위 내 출조지(즐겨찾기 전부, 사용자 "여기 목록에 내가 추가한포인트도 보이게", ⑥-J 12-13) → 갯바위 지점(선상 뺌)
 // 내 출조지는 가장 가까운 갯바위 지점 예보를 씀(40km 넘으면 출조지 비교처럼 안 붙임). 고른 곳, 없으면 마지막 출조 장소에서 가장 가까운 지점, 그다음 첫 즐겨찾기
 function fcPoints(trips) {
-  const base = trips.filter(t => t.lat != null).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start))[0];
+  const base = trips.filter(t => t.lat != null && !isPlan(t)).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start))[0];
   const rocks = Lib.FISH_PTS.filter(p => p[0] === '갯바위' && p[2] != null);
   const pts = rocks.map(p => ({ p, v: `${p[0]}|${p[1]}`, d: base ? Lib.distKm(base, { lat: p[2], lon: p[3] }) : null }));
   pts.sort((a, b) => (base ? a.d - b.d : a.p[1].localeCompare(b.p[1], 'ko')));
@@ -261,29 +266,30 @@ async function viewMonth(ym) {
   const [y, m] = ym.split('-').map(Number);
   const prev = `${m === 1 ? y - 1 : y}-${pad2(m === 1 ? 12 : m - 1)}`, next = `${m === 12 ? y + 1 : y}-${pad2(m === 12 ? 1 : m + 1)}`;
   const all = await DB.all('trips');
-  const trips = all.filter(t => t.date.startsWith(ym)).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start));
+  // 날짜는 최근 순, 같은 날은 시작 시각 순(하루 화면과 같게)
+  const trips = all.filter(t => t.date.startsWith(ym)).sort((a, b) => b.date.localeCompare(a.date) || (a.start || '99').localeCompare(b.start || '99'));
   const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const today = todayStr();
   let cells = WD.map((w, i) => `<div class="wd${i ? '' : ' sunh'}" aria-hidden="true">${w}</div>`).join('') + '<div></div>'.repeat(first);
   for (let d = 1; d <= days; d++) {
     const s = `${ym}-${pad2(d)}`, mul = Lib.mulddae(s);
     const ts = trips.filter(t => t.date === s), n = ts.reduce((a, t) => a + fishN(t), 0);
-    const kind = ts.length ? (n ? 'fish' : 'skunk') : '';
-    const say = kind === 'fish' ? `, 조과 ${n}마리` : kind === 'skunk' ? ', 꽝' : '';
+    const kind = ts.length ? (s > today ? 'plan' : n ? 'fish' : 'skunk') : ''; // 앞날은 조과를 적었어도 예정
+    const say = { fish: `, 조과 ${n}마리`, skunk: ', 꽝', plan: ', 출조 예정' }[kind] || '';
     const cls = ['d', (first + d - 1) % 7 === 0 && 'sun', s === today && 'today'].filter(Boolean).join(' ');
-    cells += `<button class="${cls}" data-date="${s}" data-n="${ts.length}" aria-label="${m}월 ${d}일 ${WD[(first + d - 1) % 7]}요일, ${mul}${say}${ts.length > 1 ? `, 기록 ${ts.length}개` : ''}"${s === today ? ' aria-current="date"' : ''}>` +
+    cells += `<button class="${cls}" data-date="${s}" data-n="${ts.length}"${ts.length === 1 ? ` data-id="${ts[0].id}"` : ''} aria-label="${m}월 ${d}일 ${WD[(first + d - 1) % 7]}요일, ${mul}${say}${ts.length > 1 ? `, 기록 ${ts.length}개` : ''}"${s === today ? ' aria-current="date"' : ''}>` +
       `<span class="n" aria-hidden="true">${d}</span><span class="m${mul === '조금' ? ' jo' : ''}" aria-hidden="true">${mul}</span>${kind ? `<i class="mark ${kind}" aria-hidden="true"></i>` : ''}</button>`;
   }
   const fcBox = '<section class="box" id="fc" aria-label="이번 주 입질 예보"><div class="fc-h"><h3>이번 주 입질 예보</h3></div><div id="fc-b"></div></section>';
   const list = trips.length ? trips.map(tripRow).join('') : `<div class="empty">아직 ${m}월 출조 기록이 없어.<br>날짜를 누르거나 아래 버튼으로 기록해.</div>`;
-  const sum = Lib.monthSum(trips);
+  const sum = Lib.monthSum(trips.filter(t => !isPlan(t))), plans = trips.some(isPlan);
   app.innerHTML = `
     ${bar(`${y}년 ${m}월`, `<button class="ib" data-go="${prev}" aria-label="이전 달">${ICON('left')}</button>`,
       `<span style="display:flex"><button class="ib" data-go="${next}" aria-label="다음 달">${ICON('right')}</button><a class="ib" href="#/s" aria-label="설정">${ICON('gear')}</a></span>`)}
     <main>
       <div class="summary"><span>출조 <b>${sum.days}</b>일 · 포인트 <b>${sum.places}</b>곳<br>조과 <b>${sum.fish}</b>마리 · 꽝 <b>${sum.skunkDays}</b>일</span><a class="sum-btn" href="#/map">${ICON('map')}출조 지도</a></div>
       <div class="cal">${cells}</div>
-      <div class="legend" aria-hidden="true"><span><i class="mark fish"></i>조과</span><span><i class="mark skunk"></i>꽝</span></div>
+      <div class="legend" aria-hidden="true"><span><i class="mark fish"></i>조과</span><span><i class="mark skunk"></i>꽝</span>${plans ? '<span><i class="mark plan"></i>예정</span>' : ''}</div>
       ${fcBox}
       <div class="actions spgo"><a class="btn" href="#/sp">${ICON('pin')}내 출조지 비교 · 시간대별 예보</a></div>
       <div class="sec-t">${m}월 출조</div>
@@ -291,19 +297,29 @@ async function viewMonth(ym) {
     </main>
     <a class="fab" href="#/new">${ICON('plus')}출조 기록</a>`;
   app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => location.replace(`#/m/${b.dataset.go}`));
-  app.querySelectorAll('.d').forEach(b => b.onclick = () => { location.hash = `#/${+b.dataset.n ? 'd' : 'new'}/${b.dataset.date}`; });
+  // 기록 1개 → 바로 상세, 2개 이상 → 하루 화면. 기록 없는 앞날 → 6일 안이면 그날 출조지 비교, 더 먼 날은 묻고 예정 적기(⑥-L 다-1·5)
+  app.querySelectorAll('.d').forEach(b => b.onclick = () => {
+    const d = b.dataset.date, ahead = Lib.dayNum(d) - Lib.dayNum(today);
+    if (b.dataset.id) location.hash = `#/t/${b.dataset.id}`;
+    else if (+b.dataset.n) location.hash = `#/d/${d}`;
+    else if (ahead > 0 && ahead <= 6) { spDate = d; location.hash = '#/sp'; }
+    else if (ahead > 6) { if (confirm(`${md(d)} 예보는 아직 안 나와(오늘부터 6일 뒤까지만 나와). 이 날 출조 예정을 적을까?`)) location.hash = `#/new/${d}`; }
+    else location.hash = `#/new/${d}`;
+  });
   fillFc(all);
 }
 const tripRow = t => `
-    <a class="trip" href="#/t/${t.id}" aria-label="${md(t.date)} ${esc(t.place || '장소 없음')}, ${Lib.mulddae(t.date)}${t.start ? `, ${t.start}${t.end ? '–' + t.end : ''}` : ''}, ${fishN(t) ? '조과 ' + fishN(t) + '마리' : '꽝'}">
+    <a class="trip" href="#/t/${t.id}" aria-label="${md(t.date)} ${esc(t.place || '장소 없음')}, ${Lib.mulddae(t.date)}${t.start ? `, ${tspan(t)}` : ''}, ${isPlan(t) ? '출조 예정' : resTx(t)}">
       <div class="dt" aria-hidden="true"><b>${+t.date.slice(8)}</b><small>${wdOf(t.date)}</small></div>
       <div class="info" aria-hidden="true">
         <div class="pl">${esc(t.place || '장소 없음')}</div>
-        <div class="sub">${Lib.mulddae(t.date)}${t.start ? ` · ${t.start}${t.end ? '–' + t.end : ''}` : ''}</div>
-        <div class="chips">${fishN(t) ? speciesCount(t).map(([sp, c]) => `<span class="chip">${esc(sp)} ${c}</span>`).join('') : '<span class="chip skunk">꽝</span>'}</div>
+        <div class="sub">${Lib.mulddae(t.date)}${t.start ? ` · ${tspan(t)}` : ''}</div>
+        <div class="chips">${chipsOf(t)}</div>
       </div>${ICON('right').replace('class="ico"', 'class="ico chev"')}
     </a>`;
-// 하루 기록(사용자 "하루에 여러 포인트 다닐땐 어떻게 남김?", ⑥-K): 기록 있는 날 칸을 누르면 그날 기록 전부와 [이 날 기록 더하기]
+// 목록 칩: 예정(앞날) → 어종별 마릿수 → 꽝. 내 목록·보내기 목록·받은 기록 목록 같이 씀
+const chipsOf = t => (isPlan(t) ? '<span class="chip plan">예정</span>' : fishN(t) ? speciesCount(t).map(([sp, c]) => `<span class="chip">${esc(sp)} ${c}</span>`).join('') : '<span class="chip skunk">꽝</span>');
+// 하루 기록(사용자 "하루에 여러 포인트 다닐땐 어떻게 남김?", ⑥-K): 기록이 2개 이상인 날 칸을 누르면 그날 기록 전부와 [이 날 다른 기록 만들기](⑥-L: 1개면 바로 상세)
 async function viewDay(date) {
   const ts = (await DB.all('trips')).filter(t => t.date === date).sort((a, b) => (a.start || '99').localeCompare(b.start || '99'));
   if (!ts.length) { location.replace(`#/m/${date.slice(0, 7)}`); return; }
@@ -313,7 +329,7 @@ async function viewDay(date) {
       <p class="tline">${Lib.mulddae(date)} · 기록 ${ts.length}개</p>
       <div style="height:10px"></div>
       ${ts.map(tripRow).join('')}
-      <div class="actions" style="padding:0 16px"><a class="btn pri" href="#/new/${date}">${ICON('plus')}이 날 기록 더하기</a></div>
+      <div class="actions" style="padding:0 16px"><a class="btn pri" href="#/new/${date}">${ICON('plus')}이 날 다른 기록 만들기</a></div>
     </main>`;
   $('#back').onclick = () => goBack(`#/m/${date.slice(0, 7)}`);
 }
@@ -321,6 +337,17 @@ function speciesCount(t) {
   const c = {};
   for (const x of t.catches || []) if (x.species) c[x.species] = (c[x.species] || 0) + 1;
   return Object.entries(c);
+}
+// 크기·시간·방생 없는 조과는 같은 어종끼리 한 줄로 접음(저장은 마리마다 그대로, ⑥-L: 주꾸미 12마리 = 12줄이던 것). open: 기록 화면에서 펼쳐 둔 줄
+const plain = c => !!c.species && !c.time && !c.size && !c.released && !c.open;
+function foldCatches(list) {
+  const out = [], at = new Map();
+  for (const c of list) {
+    if (plain(c) && at.has(c.species)) { out[at.get(c.species)].n++; continue; }
+    if (plain(c)) at.set(c.species, out.length);
+    out.push({ c, n: 1 });
+  }
+  return out;
 }
 
 // ── 지도: Leaflet + OpenStreetMap 타일(출처 표시 필수) ──
@@ -349,15 +376,17 @@ async function viewMap() {
     ${bar('출조 지도', `<button class="ib" id="back" aria-label="달력으로">${ICON('left')}</button>`)}
     <div class="summary"><span>${spots.size ? `${shared.length ? '내 장소' : '출조 장소'} <b>${spots.size}</b>곳` : '위치가 있는 기록이 아직 없어'}${noLoc ? ` · 위치 없는 기록 <b>${noLoc}</b>건` : ''}${shared.length ? ` · 친구 기록 <b>${shared.length}</b>건` : ''}</span>${shared.length ? `<button class="sum-btn tg" id="fr" aria-pressed="${showF}">친구 기록</button>` : ''}</div>
     <div class="mapwrap"><div class="map" id="map" aria-label="출조 지도"></div>
-      <div class="legend map-lg" aria-hidden="true"><span><i class="mark fish"></i>${shared.length ? '내 조과' : '조과'}</span><span><i class="mark skunk"></i>${shared.length ? '내 꽝' : '꽝'}</span>${shared.length ? '<span id="lg-fr"><i class="mark friend"></i>친구</span>' : ''}</div></div>
+      <div class="legend map-lg" aria-hidden="true"><span><i class="mark fish"></i>${shared.length ? '내 조과' : '조과'}</span><span><i class="mark skunk"></i>${shared.length ? '내 꽝' : '꽝'}</span>${all.some(t => t.lat != null && isPlan(t)) ? '<span><i class="mark plan"></i>예정</span>' : ''}${shared.length ? '<span id="lg-fr"><i class="mark friend"></i>친구</span>' : ''}</div></div>
   </div>`;
   $('#back').onclick = () => goBack('#/');
   const map = baseMap($('#map')), pts = [];
+  const popH = { maxHeight: Math.max(200, Math.round(innerHeight * 0.5)) }; // 기록이 많으면 팝업 안에서 넘김(화면 밖으로 잘리던 것)
   for (const ts of spots.values()) {
-    const n = ts.reduce((a, t) => a + fishN(t), 0), ll = [ts[0].lat, ts[0].lon], name = (ts.find(t => t.place) || {}).place || '장소 없음';
+    const n = ts.reduce((a, t) => a + (isPlan(t) ? 0 : fishN(t)), 0), ll = [ts[0].lat, ts[0].lon], name = (ts.find(t => t.place) || {}).place || '장소 없음';
+    const kind = n ? 'fish' : ts.every(isPlan) ? 'plan' : 'skunk';
     pts.push(ll);
-    L.marker(ll, { title: `${name}, 출조 ${ts.length}번, ${n ? `조과 ${n}마리` : '꽝'}`, icon: L.divIcon({ className: `pin ${n ? 'fish' : 'skunk'}`, html: ts.length > 1 ? `<b>${ts.length}</b>` : '', iconSize: [40, 40] }) })
-      .bindPopup(`<div class="pop"><b>${esc(name)}</b>${ts.map(t => `<a href="#/t/${t.id}">${md(t.date)} · ${Lib.mulddae(t.date)} · ${fishN(t) ? `조과 ${fishN(t)}마리` : '꽝'}</a>`).join('')}<a class="nmap" href="${esc(nmap(ll[0], ll[1], name))}">${ICON('map')}네이버지도에서 열기</a></div>`)
+    L.marker(ll, { title: `${name}, 출조 ${ts.length}번, ${n ? `조과 ${n}마리` : kind === 'plan' ? '예정' : '꽝'}`, icon: L.divIcon({ className: `pin ${kind}`, html: ts.length > 1 ? `<b>${ts.length}</b>` : '', iconSize: [40, 40] }) })
+      .bindPopup(`<div class="pop"><b>${esc(name)}</b>${ts.map(t => `<a href="#/t/${t.id}">${md(t.date)} · ${Lib.mulddae(t.date)} · ${resTx(t)}</a>`).join('')}<a class="nmap" href="${esc(nmap(ll[0], ll[1], name))}">${ICON('map')}네이버지도에서 열기</a></div>`, popH)
       .addTo(map);
   }
   // 받은 기록: 보낸 사람·같은 자리마다 파란 핀 하나. 흐린 위치는 반지름 2km 점선 원(원래 자리는 이 안 어딘가)
@@ -371,7 +400,7 @@ async function viewMap() {
     fpts.push(ll);
     if (t0.blurred) L.circle(ll, { radius: 2000, color: cssv('--tide-ink'), weight: 2, dashArray: '6 6', fillColor: cssv('--tide'), fillOpacity: 0.08, interactive: false }).addTo(friends);
     L.marker(ll, { title: `${t0.from}${iga(t0.from)} 보낸 기록, ${name}, ${ts.length}건`, icon: L.divIcon({ className: 'pin friend', html: `<b>${esc([...t0.from][0])}</b>`, iconSize: [40, 40] }) })
-      .bindPopup(`<div class="pop"><b>${esc(name)}</b><small>${esc(t0.from)}${iga(t0.from)} 보낸 기록${t0.blurred ? ' · 위치 1~2km 흐림' : ''}</small>${ts.map(t => `<a href="#/r/${t.id}">${md(t.date)} · ${Lib.mulddae(t.date)} · ${fishN(t) ? `조과 ${fishN(t)}마리` : '꽝'}</a>`).join('')}</div>`)
+      .bindPopup(`<div class="pop"><b>${esc(name)}</b><small>${esc(t0.from)}${iga(t0.from)} 보낸 기록${t0.blurred ? ' · 위치 1~2km 흐림' : ''}</small>${ts.map(t => `<a href="#/r/${t.id}">${md(t.date)} · ${Lib.mulddae(t.date)} · ${resTx(t)}</a>`).join('')}</div>`, popH)
       .addTo(friends);
   }
   const setF = on => {
@@ -442,13 +471,15 @@ function spDays(onPick) {
   return { html, bind: () => app.querySelectorAll('.day').forEach(b => b.onclick = () => { spDate = b.dataset.d; onPick(); }) };
 }
 async function viewSpots() {
-  const list = starred(), days = spDays(viewSpots), date = spDate;
+  const list = starred(), days = spDays(viewSpots), date = spDate, key = !!Settings.get().khoaKey;
+  if (!key && spSort === 'fish') spSort = 'wind'; // 키가 없으면 입질 값이 없어 '입질 높은 순'이 실제로는 고른 순이었음
   app.innerHTML = `
     ${bar('출조지 비교', `<button class="ib" id="back" aria-label="달력으로">${ICON('left')}</button>`, `<a class="ib" href="#/sp/add" aria-label="출조지 고르기">${ICON('plus')}</a>`)}
     ${days.html}
     <main>
       ${list.length ? `<div class="sortbar"><span>내 출조지 ${list.length}곳 · ${+date.slice(8)}일 ${Lib.mulddae(date)}</span>
-        <select class="fc-sel sort" id="sp-sort" aria-label="순서">${[['fish', '입질 높은 순'], ['wind', '바람 약한 순'], ['mine', '고른 순']].map(([v, t]) => `<option value="${v}"${v === spSort ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+        <select class="fc-sel sort" id="sp-sort" aria-label="순서">${[['fish', '입질 높은 순'], ['wind', '바람 약한 순'], ['mine', '고른 순']].filter(([v]) => key || v !== 'fish').map(([v, t]) => `<option value="${v}"${v === spSort ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+        ${key ? '' : '<p class="note" style="padding-top:0;padding-bottom:8px">입질 지수는 설정에 국립해양조사원 키를 넣으면 카드마다 나와. <a href="#/s">설정 열기</a></p>'}
         <div id="sp-list" aria-live="polite"><p class="note">불러오는 중…</p></div>
         <p class="src">만조·간조·입질: 국립해양조사원(공공누리 1유형) · 바람·파고·수온: Open-Meteo.com 모델 값(CC BY 4.0) · 물때: 서해 7물때식(남해 8물때식과 하루 어긋날 수 있어)<br>방파제 지수가 따로 없어 입질은 가장 가까운 갯바위 기준이야</p>`
       : `<div class="empty">아직 고른 출조지가 없어.<br>자주 가는 곳을 골라 두면 날짜마다 한 화면에서 비교해.</div><div class="actions"><a class="btn pri" href="#/sp/add">출조지 고르기</a></div>`}
@@ -474,7 +505,7 @@ function spotCard(i) {
     <div class="top" aria-hidden="true"><span class="snm">${esc(i.s.name)}</span><span class="mul">${Lib.mulddae(i.date)}</span></div>
     <div class="ln" aria-hidden="true"><span><small>만조</small>${exText(i.ex, 'high')}</span><span><small>간조</small>${exText(i.ex, 'low')}</span>${i.model ? '<span><small>모델 조위</small></span>' : ''}</div>
     <div class="ln" aria-hidden="true"><span><small>바람</small>${esc(wind)}</span><span><small>파고</small>${wave}</span><span><small>수온</small>${sst}</span></div>
-    ${b ? `<div class="fish"><small>입질 · ${esc(i.fp.row[1])} 갯바위 기준 ${fmt(i.fp.dist, 0)}km</small>${lvRow(b.s)}</div>` : `<div class="none">${esc(fishWhy(i))}</div>`}
+    ${b ? `<div class="fish"><small>입질 · ${esc(i.fp.row[1])} 갯바위 기준 ${fmt(i.fp.dist, 0)}km</small>${lvRow(b.s)}</div>` : i.key ? `<div class="none">${esc(fishWhy(i))}</div>` : ''}
   </a>`;
 }
 // ── 낚시 포인트: 해양수산부 공공 파일(points.js, 사용자 "A" 12-12). [id, 구분, 지역 탭, 묶음, 이름, 수심, 바닥, 좋은 물때, 대상(어종:방법|…), 시군, 위도, 경도] ──
@@ -483,6 +514,8 @@ const PT = new Map(PTS.map(p => [p[0], p]));
 const ptSpot = p => ({ id: p[0], name: p[4], lat: p[10], lon: p[11] });
 const ptFish = p => (p[8] ? p[8].split('|').map(x => x.split(':')) : []);
 const ptSub = p => [p[1], p[5], p[6], ptFish(p).map(f => f[0]).join('·')].filter(Boolean).join(' · ');
+// 시군 줄임: "전라남도 여수시" → "전남 여수시", "인천광역시 옹진군" → "인천 옹진군"
+const siGun = s => String(s || '').replace(/^(충청|전라|경상)(남|북)도/, (m, a, b) => ({ 충청: '충', 전라: '전', 경상: '경' })[a] + b).replace(/^(\S+?)(광역시|특별시|특별자치시|특별자치도|도)(?=\s|$)/, '$1');
 const KINDS = ['방파제', '갯바위', '선착장', '해변', '기타'];
 const winText = w => w.map(([a, b]) => `${Lib.hhmm(a)}~${Lib.hhmm(Math.min(b, 23.99))}`).join(' · ');
 const PT_SRC = '포인트 정보: 해양수산부 공동활용체계 갯바위·선상 낚시포인트(공공데이터포털, 갯바위 2022년 말·선상 2023년 말 기준)';
@@ -540,8 +573,10 @@ async function viewSpotAdd() {
     const q = $('#sp-q').value.trim();
     $('.tabs').hidden = $('.kinds').hidden = !!q;
     let h = '';
-    if (q) {
-      const l = [...[...mine.values()].filter(s => s.name.includes(q)).map(mineRow), ...PTS.filter(p => p[4].includes(q) || p[3].includes(q)).map(ptRow), ...west.filter(s => s.name.includes(q)).map(stRow)];
+    if (q) { // 이름·섬·해역 묶음에 시군도 찾음("보령"), 찾은 줄엔 지역을 붙임(같은 이름이 여러 지역에 있어서)
+      const l = [...[...mine.values()].filter(s => s.name.includes(q)).map(mineRow),
+        ...PTS.filter(p => p[4].includes(q) || p[3].includes(q) || p[9].includes(q) || siGun(p[9]).includes(q)).map(p => row(ptSpot(p), `${siGun(p[9])} · ${ptSub(p)}`)),
+        ...west.filter(s => s.name.includes(q) || s.region.includes(q)).map(s => row(s, `${s.region} · ${sub(s)}`))];
       h = `<div class="sec-t">찾은 곳 ${l.length}</div>${l.length ? `<div class="card">${l.slice(0, 100).join('')}</div>${l.length > 100 ? '<p class="note">100곳까지만 보여. 이름을 더 넣어 좁혀 줘.</p>' : ''}` : '<div class="empty">그 이름은 목록에 없어. 위 \'지도에서 찍기\'로 넣어 줘.</div>'}`;
     } else {
       const rest = [...mine.values()].filter(s => !isFav(s.id)); // 즐겨찾기에 있는 내 포인트는 위에만
@@ -572,7 +607,7 @@ async function viewSpotAdd() {
     }
     app.querySelectorAll('.star').forEach(x => { if (x.dataset.id !== id) return; x.setAttribute('aria-pressed', on); x.textContent = on ? '★' : '☆'; x.setAttribute('aria-label', `${s.name} 내 출조지에 ${on ? '넣음' : '넣기'}`); });
     favN();
-    toast(on ? `${s.name}을(를) 내 출조지에 넣었어.` : `${s.name}을(를) 뺐어.`);
+    toast(on ? `${s.name}${jo(s.name, '을', '를')} 내 출조지에 넣었어.` : `${s.name}${jo(s.name, '을', '를')} 뺐어.`);
   };
   $('#sp-q').oninput = draw;
   app.querySelectorAll('.tab').forEach(b => b.onclick = () => { spTab = b.dataset.r; app.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
@@ -607,7 +642,7 @@ async function viewSpotAdd() {
     const s = { id: 'm:' + newId(), name, kind: $('#pk-kind').value, ...ll };
     setSpots([...mySpots(), s]); mine.set(s.id, s); favs.push(s); drawFav();
     $('#pk-name').value = ''; $('#sp-q').value = ''; if (spOpen) draw();
-    toast(`${name}을(를) 내 출조지에 넣었어.`);
+    toast(`${name}${jo(name, '을', '를')} 내 출조지에 넣었어.`);
   };
 }
 // 이 자리 내 기록: 위치가 있는 기록마다 0.5km 안에서 가장 가까운 곳(공공 포인트·내 출조지·예보지점) 하나에만 붙임. 기록한 장소 이름(p:)은 이름이 같아도 붙임
@@ -618,11 +653,12 @@ function spotTrips(s, trips) {
 }
 function recsHtml(ts) {
   if (!ts.length) return '<div class="recs">이 자리 내 기록은 아직 없어. 아래 단추로 기록하면 여기 쌓여.</div>';
-  const c = {};
-  for (const t of ts) for (const [sp, n] of speciesCount(t)) c[sp] = (c[sp] || 0) + n;
+  const done = ts.filter(t => !isPlan(t)), plan = ts.length - done.length, c = {}; // 예정은 꽝으로 안 셈
+  for (const t of done) for (const [sp, n] of speciesCount(t)) c[sp] = (c[sp] || 0) + n;
   const fish = Object.entries(c).sort((a, b) => b[1] - a[1]).map(([sp, n]) => `${sp} ${n}마리`).join(' · ');
-  return `<div class="recs"><b>이 자리 내 기록 ${ts.length}번</b>${fish ? ` · ${esc(fish)}` : ' · 다 꽝'}
-    ${ts.slice(0, 5).map(t => `<a href="#/t/${t.id}">${md(t.date)} · ${Lib.mulddae(t.date)} · ${fishN(t) ? `조과 ${fishN(t)}마리` : '꽝'}</a>`).join('')}</div>`;
+  const head = done.length ? `<b>이 자리 내 기록 ${done.length}번</b>${fish ? ` · ${esc(fish)}` : ' · 다 꽝'}${plan ? ` · 예정 ${plan}번` : ''}` : `<b>이 자리 출조 예정 ${plan}번</b>`;
+  return `<div class="recs">${head}
+    ${ts.slice(0, 5).map(t => `<a href="#/t/${t.id}">${md(t.date)} · ${Lib.mulddae(t.date)} · ${resTx(t)}</a>`).join('')}</div>`;
 }
 // 포인트 정보 칸: 공공 포인트는 파일 값, 내가 찍은 곳은 내가 적은 값. 좋은 물때는 그날 만조·간조로 시각을 셈
 function infoHtml(p, s, i) {
@@ -685,7 +721,7 @@ async function viewSpot(rawId) {
         ${mySpots().some(x => x.id === id && keepSpot(x)) ? `<div class="actions" style="margin-top:0"><button class="btn danger" id="ie-del">${id.startsWith('m:') ? '이 포인트 지우기' : '적은 정보 지우기'}</button></div>` : ''}
       </div>` : ''}
     ${recsHtml(spotTrips(s, trips))}
-    <div class="actions" style="margin:8px 16px 0"><a class="btn" href="#/new/sp/${encodeURIComponent(id)}">${ICON('plus')}여기서 출조 기록</a></div>
+    <div class="actions" style="margin:8px 16px 0"><a class="btn" href="#/new/sp/${encodeURIComponent(id)}${date === todayStr() ? '' : `/${date}`}">${ICON('plus')}여기서 출조 기록${date === todayStr() ? '' : ` · ${+date.slice(8)}일`}</a></div>
     <p class="tline">${Lib.mulddae(date)} · 만조 ${exText(i.ex, 'high')} · 간조 ${exText(i.ex, 'low')}</p>
     <p class="note" style="padding-top:2px">${i.model ? '만조·간조는 Open-Meteo 모델 조위로 찾은 값이야. 설정에 국립해양조사원 키를 넣으면 예보지점 값으로 보여 줘.' : i.st ? `만조·간조: 국립해양조사원 ${esc(i.st.row[1])} 예보지점(${nearTx(i.st) === '이 자리' ? '이 자리' : `여기서 ${fmt(i.st.dist, 0)}km`})` : ''}</p>
     ${wave ? `<div class="chart">${wave}<div class="cap" aria-hidden="true"><span>조위(모델)</span></div></div>` : ''}
@@ -718,6 +754,9 @@ async function viewTrip(id, shared = false) { // shared: 받은 기록(읽기 �
   if (!t) { location.replace(shared ? '#/rl' : '#/'); return; }
   const photos = shared ? (t.photos || []).map(blob => ({ blob })) : (await Promise.all((t.photoIds || []).map(p => DB.get('photos', p)))).filter(Boolean);
   const exact = t.lat != null && !t.blurred; // 흐린 위치는 좌표·네이버지도 단추를 안 보임
+  const fresh = !shared && justSaved === id; // 방금 새로 저장한 기록: 몰아 적기용 [같은 날 하나 더]·[다른 날 기록]
+  if (fresh) justSaved = null;
+  let loading = !shared && !!condKey(t) && !condOf(t); // 저장 직후 받는 동안 "못 가져왔어"가 실패처럼 뜨던 것
   const render = () => {
     const c = condOf(t), ld = Lib.lunarDay(t.date), k = t.tideK, fc = t.fish && t.fish.date === t.date ? t.fish : null;
     // 만조·간조: 국립해양조사원 값이 있으면 그걸, 없으면 모델 조위에서 찾은 값
@@ -726,26 +765,30 @@ async function viewTrip(id, shared = false) { // shared: 받은 기록(읽기 �
     const ext = arr => (arr.length ? `<b>${Lib.hhmm(arr[0].hour)}</b><span>${arr[1] ? Lib.hhmm(arr[1].hour) : '&nbsp;'}</span>` : '<b>—</b><span>&nbsp;</span>');
     const waveTx = w => (w == null ? '' : w < 0.5 ? '잔잔' : w < 1 ? '약간' : w < 2 ? '높음' : '매우 높음');
     const catches = (t.catches || []).slice().sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
-    const sim = shared ? null : Lib.similarTrips({ ...t, cond: c && t.cond ? { sst: c.sst } : null }, allTrips);
+    const crow = foldCatches(catches);
+    const sim = shared || isPlan(t) ? null : Lib.similarTrips({ ...t, cond: c && t.cond ? { sst: c.sst } : null }, allTrips.filter(x => !isPlan(x)));
     const condNote = shared ? (c ? '보낸 사람의 기록에 들어 있던 값이야(Open-Meteo 모델 근사값).' : '보낸 기록에 날씨·바다 정보가 없어.')
       : t.lat == null ? '장소 좌표가 없어서 날씨·바다 정보를 못 채웠어. 고치기에서 사진·지금 위치·지도로 넣어 줘.'
+        : !c && loading ? '날씨·바다 정보를 가져오는 중…'
+        : !c && Lib.dayNum(t.date) - Lib.dayNum(todayStr()) > 14 ? '2주 넘게 남은 날이라 날씨·바다 예보가 아직 없어.'
         : !c ? '날씨·바다 정보를 아직 못 가져왔어. 인터넷이 연결되면 다시 시도해.'
           : k ? `만조·간조는 국립해양조사원 ${k.name} 예보지점 값이야(여기서 ${fmt(k.dist, 0)}km). 수온·파고·조위 그래프는 Open-Meteo 모델 근사값이야.`
             : Settings.get().khoaKey ? '만조·간조·수온·파고는 Open-Meteo 모델 근사값이야. 국립해양조사원 만조·간조는 아직 못 받았어.'
               : '만조·간조·수온·파고는 Open-Meteo 모델 근사값이야. 설정에 국립해양조사원 키를 넣으면 만조·간조를 예보지점 값으로 보여 줘.';
     app.innerHTML = `
-      ${bar(`${md(t.date)} (${wdOf(t.date)})`, `<button class="ib" id="back" style="padding:0 12px 0 4px">${ICON('left')}${shared ? '뒤로' : '달력'}</button>`,
-        shared ? undefined : `<span style="display:flex"><a class="ib" href="#/share/${t.id}" aria-label="이 출조 보내기">${ICON('share')}</a><a class="ib" href="#/e/${t.id}" aria-label="이 출조 고치기">${ICON('edit')}</a></span>`)}
+      ${bar(`${md(t.date)} (${wdOf(t.date)})`, `<button class="ib" id="back" style="padding:0 12px 0 4px">${ICON('left')}뒤로</button>`,
+        shared ? undefined : `<span style="display:flex"><a class="ib" href="#/share/${t.id}" aria-label="이 출조 보내기">${ICON('share')}</a><a class="ib txt" href="#/e/${t.id}">고치기</a></span>`)}
       <main>
         ${shared ? `<div class="from"><div><b>${esc(t.from)}${iga(t.from)} 보낸 기록</b>${t.receivedAt ? `${md(t.receivedAt.slice(0, 10))} 받음` : ''}${t.blurred ? ' · 위치는 1~2km 흐린 값' : ''}</div><button class="btn danger" id="rdel">지우기</button></div>` : ''}
-        <div class="pwrap"><div class="photos" ${photos.length ? `aria-label="조과 사진 ${photos.length}장"` : 'role="img" aria-label="사진 없음"'}>
-          ${photos.length ? photos.map((p, i) => `<img src="${objUrl(p.blob)}" alt="조과 사진 ${i + 1}" loading="lazy">`).join('') : `<div class="none">${ICON('camera')}사진 없음</div>`}
-        </div>${photos.length > 1 ? `<span class="pcount" aria-hidden="true">옆으로 넘기기 · ${photos.length}장</span>` : ''}</div>
+        ${photos.length ? `<div class="pwrap"><div class="photos" aria-label="조과 사진 ${photos.length}장">
+          ${photos.map((p, i) => `<img src="${objUrl(p.blob)}" alt="조과 사진 ${i + 1}" loading="lazy">`).join('')}
+        </div>${photos.length > 1 ? `<span class="pcount" aria-hidden="true">옆으로 넘기기 · ${photos.length}장</span>` : ''}</div>` : ''}
         <div class="head">
-          <h2>${esc(t.place || '장소 없음')}${t.blurred ? ' 근처' : ''}</h2>
-          <p>${t.start ? `${t.start}${t.end ? ' – ' + t.end : ''}` : '시간 없음'}${exact ? ` · ${t.lat.toFixed(4)}, ${t.lon.toFixed(4)}` : ''}</p>
+          <h2>${esc(t.place || '장소 없음')}${t.blurred ? ' 근처' : ''}${isPlan(t) ? ' <span class="chip plan">예정</span>' : ''}</h2>
+          <p>${t.start ? tspan(t, ' – ') : '시간 없음'}${exact ? ` · ${t.lat.toFixed(4)}, ${t.lon.toFixed(4)}` : ''}</p>
           ${exact ? `<a class="btn nmap-btn" href="${esc(nmap(t.lat, t.lon, t.place))}">${ICON('map')}네이버지도에서 열기</a>` : ''}
         </div>
+        ${fresh ? `<div class="actions again"><a class="btn" href="#/new/${t.date}">같은 날 하나 더</a><a class="btn" href="#/new">다른 날 기록</a></div>` : ''}
         <div class="sec-t">그날 조건<span class="auto">자동</span></div>
         <div class="cond">
           <div class="tile"><small>물때</small><b>${Lib.mulddae(t.date)}</b><span>음력 ${ld}일</span></div>
@@ -757,11 +800,12 @@ async function viewTrip(id, shared = false) { // shared: 받은 기록(읽기 �
         </div>
         <p class="note">${esc(condNote)}</p>
         ${fc ? `<div class="idx"><small>입질 지수 · ${esc(fc.point)} ${fc.gubun} 예보(여기서 ${fmt(fc.dist, 0)}km, 그날 받아 둔 값)</small>${fc.sp.map(lvRow).join('')}</div>` : ''}
-        ${!c && t.lat != null && !shared ? '<div style="padding:8px 16px 0"><button class="btn" id="retry">다시 가져오기</button></div>' : ''}
+        ${!c && !loading && t.lat != null && !shared ? '<div style="padding:8px 16px 0"><button class="btn" id="retry">다시 가져오기</button></div>' : ''}
         ${c && c.tide ? `<div class="chart">${tideSvg(c.tide, t, catches, exs, !!k)}<div class="cap" aria-hidden="true">${t.start ? '<span><i class="sw"></i>낚시한 시간</span>' : ''}${catches.some(x => x.time) ? '<span><i class="dot"></i>입질</span>' : ''}<span>조위(모델)</span></div></div>` : ''}
         <div class="sec-t">${t.skunk || !catches.length ? '조과' : `조과 ${catches.length}마리`}</div>
-        ${t.skunk || !catches.length ? '<div class="card"><div class="row"><span class="fn">꽝</span></div></div>'
-          : `<div class="card">${catches.map(x => `<div class="row"><span class="t">${esc(x.time || '')}</span><span class="fn">${esc(x.species || '어종 없음')}${x.size ? ` ${esc(x.size)}cm` : ''}</span><span class="s">${x.released ? '방생' : ''}</span></div>`).join('')}</div>`}
+        ${!fishN(t) && isPlan(t) ? '<div class="card"><div class="row"><span class="fn">출조 예정</span><span class="s">다녀와서 고치기로 조과를 적어</span></div></div>'
+          : t.skunk || !catches.length ? '<div class="card"><div class="row"><span class="fn">꽝</span></div></div>'
+          : `<div class="card">${crow.map(({ c: x, n }) => `<div class="row"><span class="t">${esc(x.time || '')}</span><span class="fn">${esc(x.species || '어종 없음')}${x.size ? ` ${esc(x.size)}cm` : ''}${n > 1 ? ` <b class="x">${n}마리</b>` : ''}</span><span class="s">${x.released ? '방생' : ''}</span></div>`).join('')}</div>`}
         ${sim ? `<div class="sec-t">비슷한 조건 내 기록</div><div class="mine">${simText(sim, t)}</div>` : ''}
         ${(t.rig || []).length ? `<div class="sec-t">채비</div><div class="rig">${t.rig.map(r => `<span>${esc(r)}</span>`).join('')}</div>` : ''}
         ${t.memo ? `<div class="sec-t">조행기</div><div class="memo">${esc(t.memo)}</div>` : ''}
@@ -776,7 +820,10 @@ async function viewTrip(id, shared = false) { // shared: 받은 기록(읽기 �
   const allTrips = await DB.all('trips');
   render();
   const here = location.hash, still = () => location.hash === here; // 받아 오는 사이 다른 화면으로 갔으면 다시 그리지 않음
-  if (await ensureCond(t) && still()) { const i = allTrips.findIndex(x => x.id === t.id); allTrips[i] = t; render(); }
+  const ok = await ensureCond(t), was = loading;
+  loading = false;
+  if (ok) { const i = allTrips.findIndex(x => x.id === t.id); allTrips[i] = t; }
+  if ((ok || was) && still()) render(); // 못 받았으면 "가져오는 중"을 "못 가져왔어"로 바꿈
   if (await ensureKhoa(t) && still()) render();
 }
 function simText(sim, t) {
@@ -813,16 +860,33 @@ function tideSvg(levels, t, catches, extremes, khoaEx) { // khoaEx: 만조·간�
 }
 
 // ── 기록 입력·고치기 ──
-async function viewEdit(id, presetDate, pre, at) { // pre: 타임라인 후보 {start,end,lat,lon}, at: 포인트 화면에서 온 출조지 {name,lat,lon}
+let justSaved = null; // 방금 새로 저장한 기록 id: 상세에 [같은 날 하나 더]·[다른 날 기록](⑥-L 몰아 적기)
+// 쓰던 기록 임시 저장(⑥-L: 뒤로 가기·새로고침에 확인 없이 사라지던 것). 한 칸만 둠, key: 새 기록 'new' / 고치기는 기록 id. 사진은 안 남음
+const DRAFT = 'fd-draft';
+const getDraft = () => { try { const d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); return d && typeof d.key === 'string' && d.t && typeof d.t === 'object' ? d : null; } catch { return null; } };
+let flushDraft = () => {}; // 0.3초 기다리던 임시 저장을 바로: 화면을 옮기거나(route) 앱을 닫거나 숨길 때
+addEventListener('pagehide', () => flushDraft());
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushDraft(); });
+const nowHM = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+async function viewEdit(id, presetDate, pre, at, draft) { // pre: 타임라인 후보 {start,end,lat,lon}, at: 포인트 화면에서 온 출조지 {name,lat,lon}, draft: [이어서 쓰기]로 되살린 쓰던 내용
   const old = id ? await DB.get('trips', id) : null;
   if (id && !old) { location.replace('#/'); return; }
   const t = old ? structuredClone(old) : { id: newId(), date: presetDate || todayStr(), start: pre ? pre.start : '', end: pre ? pre.end : '', place: at ? at.name : '', lat: null, lon: null, skunk: false, catches: [], rig: [], memo: '', photoIds: [] };
+  const dKey = old ? old.id : 'new';
+  if (draft) { // 저장해 둔 칸만 덮음(모양이 다른 값은 버림)
+    const d = draft.t, s = v => (typeof v === 'string' ? v : ''), ll = Number.isFinite(d.lat) && Number.isFinite(d.lon);
+    Object.assign(t, { date: s(d.date) || t.date, start: s(d.start), end: s(d.end), place: s(d.place), skunk: !!d.skunk, memo: s(d.memo), lat: ll ? d.lat : null, lon: ll ? d.lon : null,
+      catches: Array.isArray(d.catches) ? d.catches.filter(c => c && typeof c === 'object').map(c => ({ time: s(c.time), species: s(c.species), size: s(c.size), released: !!c.released, ...(c.open && { open: true }) })) : t.catches,
+      rig: Array.isArray(d.rig) ? d.rig.filter(r => typeof r === 'string') : t.rig });
+  }
   const allTrips = await DB.all('trips');
   const photos = (await Promise.all((t.photoIds || []).map(p => DB.get('photos', p)))).filter(Boolean);
-  const removed = new Set();
-  const touched = new Set(old ? ['date', 'start', 'end', 'place'] : pre ? ['date', 'start', 'end'] : presetDate ? ['date'] : []);
+  const removed = new Set(draft && Array.isArray(draft.removed) ? draft.removed.filter(r => photos.some(p => p.id === r)) : []);
+  const touched = new Set(draft && Array.isArray(draft.touched) ? draft.touched : old ? ['date', 'start', 'end', 'place'] : pre ? ['date', 'start', 'end'] : presetDate ? ['date'] : []);
   if (at) touched.add('place');
-  let locSrc = t.lat != null ? '저장된 위치' : '', namedFrom = '', noLoc = !!old; // namedFrom: 위치를 장소 이름으로 채웠으면 그 이름, noLoc: 저장 때 이름으로 위치를 채우지 않음(이미 있는 기록은 저장된 위치 그대로, 새 기록은 [위치 지우기]를 눌렀을 때)
+  let locSrc = t.lat == null ? '' : draft ? String(draft.locSrc || '저장된 위치') : '저장된 위치';
+  let namedFrom = draft ? String(draft.namedFrom || '') : '', noLoc = draft ? !!draft.noLoc : !!old; // namedFrom: 위치를 장소 이름으로 채웠으면 그 이름, noLoc: 저장 때 이름으로 위치를 채우지 않음(이미 있는 기록은 저장된 위치 그대로, 새 기록은 [위치 지우기]를 눌렀을 때)
+  let queueDraft = () => {}; // 아래 임시 저장이 준비되면 바뀜(위치를 넣는 함수가 먼저 불려서)
   const rigs = () => Settings.get().rigs || [];
   // 장소 이름 → 위치(사용자 "이미 오천항을 지정해서 저장했는데도 또 지정해야해", ⑥-K): 내 출조지(별표 먼저) → 예전 같은 이름 기록
   const mine = [...starred(), ...mySpots().filter(s => s.off)];
@@ -832,33 +896,53 @@ async function viewEdit(id, presetDate, pre, at) { // pre: 타임라인 후보 {
     const r = n && allTrips.find(x => x.id !== t.id && x.place === n && x.lat != null);
     return r ? [r.lat, r.lon, `예전 기록 ${r.place}`] : null;
   };
-  const places = [...new Set([...mine.map(s => s.name), ...allTrips.map(x => x.place)].filter(Boolean))];
-  const species = [...new Set([...allTrips.flatMap(x => (x.catches || []).map(c => c.species)), ...SPECIES].filter(Boolean))];
+  const recent = allTrips.filter(x => x.place).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start)).map(x => x.place);
+  const places = [...new Set([...mine.map(s => s.name), ...recent])];
+  // 누르면 바로 고르는 단추(아이폰은 장소 목록이 글자를 쳐야 떠서): 즐겨찾기 → 최근 기록 장소, 잡아 본 어종 많은 순 → 기본 어종
+  const qPlaces = [...new Set([...starred().map(s => s.name), ...recent])].slice(0, 8);
+  const caught = {};
+  for (const x of allTrips) for (const c of x.catches || []) if (c.species) caught[c.species] = (caught[c.species] || 0) + 1;
+  const species = [...new Set([...Object.keys(caught).sort((a, b) => caught[b] - caught[a]), ...SPECIES])];
+  // 날짜 빠른 단추: 오늘·어제·지난 토·일(사용자 "출조는 토요일인데 오늘 날짜로 기록이됐어", 12-13)
+  const today = todayStr(), wd = new Date().getDay();
+  const qDays = [[today, '오늘'], [addDays(today, -1), '어제'], [addDays(today, -(wd + 1)), '지난 토'], [addDays(today, -(wd || 7)), '지난 일']]
+    .filter(([d], i, a) => a.findIndex(x => x[0] === d) === i).map(([d, l]) => [d, l.startsWith('지난') ? `${l} ${+d.slice(8)}일` : l]);
+  // 위 알림 두 가지: 저장 안 한 쓰던 기록 / 오늘 기록이 있는데 [+ 출조 기록]으로 새로 열었을 때(⑥-L 다-4, 날짜를 정해 온 건 일부러 새로 쓰는 것이라 안 띄움)
+  const dShow = !draft && (d => (d && d.key === dKey ? d : null))(getDraft());
+  // 같은 장소가 여럿이면 늦은 기록 하나만(똑같은 "오천항에 더하기"가 둘 나오던 것)
+  const todays = !old && !presetDate && !pre && !at && !draft ? [...new Map(allTrips.filter(x => x.date === today).sort((a, b) => (a.start || '99').localeCompare(b.start || '99')).map(x => [x.place || '', x])).values()].slice(0, 3) : [];
+  const nbox = (dShow ? `<div class="nbox" id="draft-b"><p>저장 안 한 ${old ? '고친 내용' : '기록'}이 있어 · ${esc(md(String(dShow.t.date || today)))} ${esc(dShow.t.place || '장소 없음')}</p>
+      <div class="addrow"><button type="button" class="btn pri" id="draft-go">이어서 쓰기</button><button type="button" class="btn" id="draft-no">버리기</button></div></div>` : '')
+    + (todays.length ? `<div class="nbox" id="today-b"><p>${todays.length === 1 ? `오늘 ${esc(todays[0].place || '장소 없음')} 기록이 있어. 같은 곳이면 거기에 더해.` : `오늘 기록이 ${todays.length}개 있어. 같은 곳이면 거기에 더해.`}</p>
+      <div class="addrow">${todays.map(x => `<button type="button" class="btn" data-e="${x.id}">${todays.length === 1 ? '거기에 더하기' : `${esc(x.place || '장소 없음')}에 더하기`}</button>`).join('')}</div></div>` : '');
 
+  // 순서(⑥-L): 날짜 → 시간 → 장소 → 꽝 → 조과 → 채비 → 조행기 → 사진. 사진 칸이 날짜와 시간 사이에 있어 조과가 첫 화면 밖이던 것
   app.innerHTML = `
-    ${bar(old ? '출조 고치기' : '출조 기록', `<button class="ib" id="cancel" aria-label="취소">${ICON('x')}</button>`)}
+    ${bar(old ? '출조 고치기' : '출조 기록', `<button class="ib" id="cancel" aria-label="취소">${ICON('x')}</button>`, '<button class="ib save-h" type="submit" form="f" id="save-top">저장</button>')}
     <main>
       <form id="f" novalidate>
-        <div class="f dt-f"><label for="date">출조 날짜</label><input class="in" type="date" id="date" required></div>
-        <div class="f"><span class="lab" id="ph-l">사진</span>
-          <div class="thumbs" id="thumbs" aria-labelledby="ph-l"></div>
-          <p class="hint" id="ph-msg">사진을 넣으면 찍은 날짜·시간·위치를 자동으로 채워. 아이폰은 사진 고를 때 '옵션 → 위치 포함'을 켜야 위치가 들어와.</p>
-        </div>
+        ${nbox}
+        <div class="f dt-f"><label for="date">출조 날짜</label>
+          <div class="dt-row"><input class="in" type="date" id="date" required><span class="dwd" id="dwd"></span></div>
+          <div class="qpick" id="qday" role="group" aria-label="날짜 빨리 고르기">${qDays.map(([d, l]) => `<button type="button" data-d="${d}">${l}</button>`).join('')}</div></div>
         <div class="f two">
-          <div><label for="start">시작</label><input class="in" type="time" id="start"></div>
-          <div><label for="end">끝</label><input class="in" type="time" id="end"></div>
+          <div><div class="tl"><label for="start">시작</label><button type="button" class="now" data-now="start" aria-label="시작을 지금 시각으로">지금</button></div><input class="in" type="time" id="start"></div>
+          <div><div class="tl"><label for="end">끝<span class="nx" id="nx" hidden> · 다음 날</span></label><button type="button" class="now" data-now="end" aria-label="끝을 지금 시각으로">지금</button></div><input class="in" type="time" id="end"></div>
         </div>
         <div class="f"><label for="place">장소</label>
           <input class="in" id="place" list="places" autocomplete="off" placeholder="예: 대부도 방아머리 선착장">
           <datalist id="places">${places.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
-          <p class="hint" id="loc"></p>
-          <div class="locrow"><button type="button" class="btn" id="here">${ICON('pin')}지금 위치</button><button type="button" class="btn" id="pickmap" aria-expanded="false" aria-controls="pickbox">지도에서 찍기</button><button type="button" class="btn" id="noloc">위치 지우기</button></div>
+          ${qPlaces.length ? `<div class="qpick" id="qplace" role="group" aria-label="내 출조지에서 고르기">${qPlaces.map(p => `<button type="button" data-p="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
+          <div class="locline"><p class="hint" id="loc"></p><button type="button" class="lnk" id="noloc">위치 지우기</button></div>
+          <div class="locrow"><button type="button" class="btn" id="here">${ICON('pin')}지금 위치</button><button type="button" class="btn" id="pickmap" aria-expanded="false" aria-controls="pickbox">지도에서 찍기</button></div>
           <div id="pickbox" hidden><div class="map pick" id="pmap" aria-label="위치 고르는 지도"></div><p class="hint">지도를 누르거나 핀을 끌어서 위치를 정해.</p></div>
         </div>
         <div class="f"><label class="toggle"><input type="checkbox" id="skunk">꽝 (못 잡음)</label></div>
-        <div class="f" id="catch-f"><span class="lab">조과</span>
+        <div class="f" id="catch-f"><span class="lab" id="catch-l">조과</span>
+          <div class="qpick sp" id="qsp" role="group" aria-label="잡은 어종 한 마리씩 넣기"></div>
+          <p class="hint" style="margin-top:6px;margin-bottom:4px">누를 때마다 한 마리씩 들어가(오늘 기록이면 잡은 시각도 지금으로). 크기는 적고 싶을 때만.</p>
           <div id="catches"></div>
-          <button type="button" class="btn" id="add-catch" style="margin-top:8px">${ICON('plus')}조과 추가</button>
+          <button type="button" class="btn" id="add-catch" style="margin-top:8px">${ICON('plus')}다른 어종 적기</button>
           <datalist id="species">${species.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
         </div>
         <div class="f"><span class="lab" id="rig-l">채비</span>
@@ -867,6 +951,10 @@ async function viewEdit(id, presetDate, pre, at) { // pre: 타임라인 후보 {
           <p class="hint">한 번 추가한 채비는 저장돼서 다음부터 눌러서 골라.</p>
         </div>
         <div class="f"><label for="memo">조행기</label><textarea class="in" id="memo" placeholder="입질 온 시간, 물 흐름, 다음에 해 볼 것"></textarea></div>
+        <div class="f"><span class="lab" id="ph-l">사진</span>
+          <div class="thumbs" id="thumbs" aria-labelledby="ph-l"></div>
+          <p class="hint" id="ph-msg">사진을 넣으면 찍은 날짜·시간·위치를 빈 칸에 채워. 아이폰은 사진 고를 때 '옵션 → 위치 포함'을 켜.</p>
+        </div>
         <div class="actions"><button type="submit" class="btn pri" id="save">저장</button></div>
         ${old ? '<div class="actions" style="margin-top:0"><button type="button" class="btn danger" id="del">이 기록 지우기</button></div>' : ''}
       </form>
@@ -876,10 +964,30 @@ async function viewEdit(id, presetDate, pre, at) { // pre: 타임라인 후보 {
   $('#date').value = t.date; $('#start').value = t.start; $('#end').value = t.end; $('#place').value = t.place;
   $('#skunk').checked = !!t.skunk; $('#memo').value = t.memo;
   ['date', 'start', 'end', 'place'].forEach(k => $('#' + k).addEventListener('input', () => touched.add(k)));
+  // 날짜: 눌린 빠른 단추, 옆에 요일(앞날이면 · 예정), [지금]은 오늘 기록에만
+  const syncDay = () => {
+    const v = $('#date').value;
+    app.querySelectorAll('#qday button').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === v));
+    $('#dwd').textContent = /^\d{4}-\d\d-\d\d$/.test(v) ? `${wdOf(v)}요일${v > today ? ' · 예정' : ''}` : '';
+    app.querySelectorAll('.now').forEach(b => { b.hidden = v !== today; });
+    if ($('#today-b')) $('#today-b').hidden = v !== today; // "오늘 기록이 있어"는 날짜를 바꾸면 숨김
+  };
+  ['input', 'change'].forEach(ev => $('#date').addEventListener(ev, syncDay));
+  $('#qday').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; $('#date').value = b.dataset.d; touched.add('date'); syncDay(); };
+  syncDay();
+  // 끝이 시작보다 이르면 자정 넘김(다음 날)
+  const syncNx = () => { const s = $('#start').value, e = $('#end').value; $('#nx').hidden = !(s && e && e < s); };
+  ['start', 'end'].forEach(k => ['input', 'change'].forEach(ev => $('#' + k).addEventListener(ev, syncNx)));
+  app.querySelectorAll('.now').forEach(b => b.onclick = () => { const k = b.dataset.now; $('#' + k).value = nowHM(); touched.add(k); syncNx(); });
+  syncNx();
+  const syncPlace = () => app.querySelectorAll('#qplace button').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === $('#place').value.trim()));
 
   let pickMap = null, pickPin = null;
   const showLoc = () => {
-    $('#loc').textContent = t.lat != null ? `위치 ${t.lat.toFixed(4)}, ${t.lon.toFixed(4)} (${locSrc})` : '위치 없음: 날씨·파도·수온을 채우려면 위치가 필요해.';
+    $('#loc').textContent = t.lat == null ? '위치 없음: 날씨·파도·수온을 채우려면 위치가 필요해.'
+      : `위치 들어감 (${locSrc})${locSrc === '저장된 위치' ? '' : ' · 저장하면 그날 날씨·바다 정보가 채워져.'}`;
+    $('#loc').classList.toggle('ok', t.lat != null);
+    $('#noloc').hidden = t.lat == null;
     if (pickMap) t.lat != null ? pickPin.setLatLng([t.lat, t.lon]).addTo(pickMap) : pickPin.remove();
   };
   const setLoc = (lat, lon, src) => {
@@ -890,16 +998,28 @@ async function viewEdit(id, presetDate, pre, at) { // pre: 타임라인 후보 {
       if (pt && pt.dist <= 0.5) $('#place').value = pt.row[0];
       else if (near && near[0] < 1.5) $('#place').value = near[1];
     }
+    syncPlace(); queueDraft();
   };
   showLoc();
-  if (pre) { setLoc(pre.lat, pre.lon, '구글 타임라인'); toast('타임라인에서 날짜·시간·위치를 채웠어.'); }
-  if (at) setLoc(at.lat, at.lon, '포인트');
-  $('#place').addEventListener('input', () => {
+  if (pre && !draft) { setLoc(pre.lat, pre.lon, '구글 타임라인'); toast('타임라인에서 날짜·시간·위치를 채웠어.'); }
+  if (at && !draft) setLoc(at.lat, at.lon, '포인트');
+  const onPlace = () => {
+    syncPlace();
     if (t.lat != null && !namedFrom) return; // 사진·지도·지금 위치·포인트·저장된 위치는 이름으로 덮지 않음
     const v = $('#place').value.trim(), hit = byName(v);
     if (hit) { setLoc(...hit); namedFrom = v; }
     else if (!v.includes(namedFrom)) { t.lat = t.lon = null; locSrc = namedFrom = ''; showLoc(); } // "오천항 방파제"처럼 이름을 덧붙이면 그대로, 다른 이름이면 위치를 비움
-  });
+  };
+  $('#place').addEventListener('input', onPlace);
+  // 내 출조지 단추: 누른 곳 이름과 그 자리 위치를 같이 넣음(사진·지도로 넣은 위치도 바꿈, 직접 고른 것이라). 위치를 모르는 이름이면 글자로 쓴 것과 같게
+  if ($('#qplace')) $('#qplace').onclick = e => {
+    const b = e.target.closest('[data-p]');
+    if (!b) return;
+    const n = b.dataset.p, hit = byName(n);
+    $('#place').value = n; touched.add('place');
+    if (hit) { setLoc(...hit); namedFrom = n; } else onPlace();
+  };
+  syncPlace();
   $('#here').onclick = () => {
     if (!navigator.geolocation) return toast('이 브라우저는 위치를 못 써.');
     $('#here').disabled = true;
@@ -944,16 +1064,17 @@ async function viewEdit(id, presetDate, pre, at) { // pre: 타임라인 후보 {
       if (!touched.has('date')) { $('#date').value = times[0].slice(0, 10); filled.push('날짜'); }
       if (!touched.has('start') && times[0].slice(0, 10) === $('#date').value) { $('#start').value = times[0].slice(11, 16); filled.push('시작'); }
       if (!touched.has('end') && times.length > 1) { $('#end').value = times[times.length - 1].slice(11, 16); filled.push('끝'); }
+      syncDay(); syncNx();
     }
     if (gps && t.lat == null) { setLoc(gps.lat, gps.lon, '사진'); filled.push('위치'); }
     $('#ph-msg').textContent = !got.length ? '사진을 못 읽었어.'
       : filled.length ? `사진에서 채운 것: ${filled.join('·')}.${gps ? '' : ' 위치 정보는 사진에 없었어.'}`
         : gps || times.length ? '사진은 넣었어. 이미 입력한 값은 그대로 뒀어.' : "사진에 날짜·위치 정보가 없어. 아이폰은 '옵션 → 위치 포함'을 켜 줘.";
-    renderThumbs();
+    renderThumbs(); queueDraft();
   }
   renderThumbs();
 
-  // 조과
+  // 조과: 크기·시간 없는 같은 어종은 "주꾸미 12마리" 한 줄(접은 줄), 적을 게 있으면 [크기·시간]으로 한 마리를 펼침
   const catchRow = (c, i) => `<div class="catch" data-i="${i}">
       <div><label for="cs${i}">어종</label><input class="in" id="cs${i}" list="species" value="${esc(c.species)}" autocomplete="off"></div>
       <div><label for="cz${i}">크기(cm)</label><input class="in" id="cz${i}" inputmode="decimal" value="${esc(c.size)}"></div>
@@ -961,15 +1082,66 @@ async function viewEdit(id, presetDate, pre, at) { // pre: 타임라인 후보 {
       <div><label for="ct${i}">잡은 시간</label><input class="in" type="time" id="ct${i}" value="${esc(c.time)}"></div>
       <label class="rel"><input type="checkbox" id="cr${i}" ${c.released ? 'checked' : ''}>방생</label>
     </div>`;
-  const readCatches = () => [...$('#catches').children].map(el => { const i = el.dataset.i; return { time: $(`#ct${i}`).value, species: $(`#cs${i}`).value.trim(), size: $(`#cz${i}`).value.trim(), released: $(`#cr${i}`).checked }; });
-  const renderCatches = list => {
-    $('#catches').innerHTML = list.map(catchRow).join('');
-    $('#catches').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const l = readCatches(); l.splice(+b.dataset.del, 1); renderCatches(l); });
+  const foldRow = (sp, n, i) => `<div class="catch fold" data-i="${i}" data-sp="${esc(sp)}" data-n="${n}">
+      <span class="fn">${esc(sp)}</span><b class="cnt">${n}마리</b>
+      <button type="button" class="lnk" data-open="${i}" aria-label="${esc(sp)} 한 마리 크기·시간 적기">크기·시간</button>
+      <button type="button" class="del" data-minus="${i}" aria-label="${esc(sp)} 한 마리 빼기">−</button>
+    </div>`;
+  const rowData = el => (el.classList.contains('fold')
+    ? Array.from({ length: +el.dataset.n }, () => ({ time: '', species: el.dataset.sp, size: '', released: false }))
+    : (i => [{ time: $(`#ct${i}`).value, species: $(`#cs${i}`).value.trim(), size: $(`#cz${i}`).value.trim(), released: $(`#cr${i}`).checked, open: true }])(el.dataset.i));
+  const readRows = () => [...$('#catches').children].map(rowData);
+  const readCatches = () => readRows().flat().map(({ open, ...c }) => c);
+  // 어종 단추: 마릿수는 폭이 안 바뀌는 배지로(글자가 길어져 줄이 다시 흐르면 연달아 누를 때 옆 어종이 들어갔음). 새로 친 어종은 뒤에 단추로 붙음(앞 단추 자리는 그대로)
+  let qsp = species.slice(0, 8);
+  const syncSp = (grow = true) => {
+    const n = {};
+    for (const c of readCatches()) if (c.species) n[c.species] = (n[c.species] || 0) + 1;
+    const add = grow ? Object.keys(n).filter(s => !qsp.includes(s)) : [];
+    if (add.length || !$('#qsp').children.length) {
+      qsp = [...qsp, ...add];
+      $('#qsp').innerHTML = qsp.map(s => `<button type="button" data-s="${esc(s)}"><span>${esc(s)}</span><b class="cnt" aria-hidden="true"></b></button>`).join('');
+    }
+    app.querySelectorAll('#qsp button').forEach(b => { const s = b.dataset.s, k = n[s] || 0; b.querySelector('.cnt').textContent = k || '+'; b.classList.toggle('on', !!k); b.setAttribute('aria-label', `${s} 한 마리 넣기${k ? `, 지금 ${k}마리` : ''}`); });
   };
-  renderCatches(t.catches.length ? t.catches : []);
-  $('#add-catch').onclick = () => { const l = readCatches(); l.push({ time: '', species: '', size: '', released: false }); renderCatches(l); $(`#cs${l.length - 1}`).focus(); };
+  const renderCatches = list => {
+    $('#catches').innerHTML = foldCatches(list).map(({ c, n }, i) => (plain(c) ? foldRow(c.species, n, i) : catchRow(c, i))).join('');
+    syncSp();
+  };
+  renderCatches(t.catches || []);
+  $('#catches').addEventListener('input', () => syncSp(false)); // 치는 중엔 마릿수만, 다 치면(change) 새 어종 단추
+  $('#catches').addEventListener('change', () => syncSp());
+  $('#catches').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const rows = readRows(), i = [...$('#catches').children].indexOf(b.closest('.catch'));
+    if (b.dataset.del != null) rows.splice(i, 1);
+    else if (b.dataset.minus != null) rows[i].pop();
+    else if (b.dataset.open != null) rows.splice(i + 1, 0, [{ ...rows[i].pop(), open: true }]);
+    else return;
+    renderCatches(rows.flat());
+    if (b.dataset.open != null) { const el = $('#catches').children[rows[i].length ? i + 1 : i]; if (el) $('input[inputmode]', el).focus(); }
+  };
+  $('#qsp').onclick = e => {
+    const b = e.target.closest('[data-s]');
+    if (!b) return;
+    const l = readRows().flat();
+    l.push({ time: $('#date').value === today ? nowHM() : '', species: b.dataset.s, size: '', released: false }); // 오늘 기록이면 잡은 시각 = 지금(물때 그래프에 입질 점)
+    renderCatches(l);
+  };
+  $('#add-catch').onclick = () => {
+    const l = readRows().flat();
+    l.push({ time: '', species: '', size: '', released: false, open: true });
+    renderCatches(l);
+    $('input', $('#catches').lastElementChild).focus();
+  };
   const syncSkunk = () => { $('#catch-f').hidden = $('#skunk').checked; };
-  $('#skunk').onchange = syncSkunk; syncSkunk();
+  $('#skunk').onchange = () => { // 조과 바로 위라 스크롤하다 닿기 쉬움: 넣어 둔 조과가 있으면 물음(저장하면 조용히 지워지던 것)
+    const n = readCatches().filter(c => c.species || c.time || c.size).length;
+    if ($('#skunk').checked && n && !confirm(`넣어 둔 조과 ${n}마리를 지우고 꽝으로 할까?`)) $('#skunk').checked = false;
+    syncSkunk();
+  };
+  syncSkunk();
 
   // 채비
   const chosen = new Set(t.rig);
@@ -984,16 +1156,48 @@ async function viewEdit(id, presetDate, pre, at) { // pre: 타임라인 후보 {
   };
   renderRigs();
 
-  $('#cancel').onclick = () => goBack(old ? `#/t/${t.id}` : '#/');
+  // 바뀐 것 비교: 입력칸(단추 빼고)·조과·위치·사진·채비. 되살린 내용은 저장 전까지 늘 '바뀜'
+  const snap = () => JSON.stringify([[...f.elements].filter(e => e.matches('input,select,textarea')).map(e => (e.type === 'checkbox' ? e.checked : e.type === 'file' ? '' : e.value)), readCatches(), t.lat, t.lon, photos.length, removed.size, [...chosen]]);
+  const first = draft ? null : snap();
+  // 임시 저장: 바뀐 게 있으면 0.3초 뒤 저장. X·다른 기록 열기는 이 화면이 쓴(또는 되살린) 것만, 저장·지우기는 같은 기록의 지난 초안도 지움
+  let ownDraft = !!draft, dT = 0, pend = false, done = false; // done: 저장·X 등으로 나가는 중(뒤따르는 클릭이 다시 쓰지 않게)
+  const dropDraft = (leave = true, all = false) => { clearTimeout(dT); pend = false; done = leave; if ((ownDraft || all) && (getDraft() || {}).key === dKey) localStorage.removeItem(DRAFT); ownDraft = false; };
+  const saveDraft = () => {
+    pend = false;
+    if (done || !f.isConnected) return;
+    if (snap() === first) { dropDraft(false); return; }
+    try {
+      localStorage.setItem(DRAFT, JSON.stringify({ key: dKey, at: Date.now(), touched: [...touched], locSrc, namedFrom, noLoc, removed: [...removed], photosAdded: photos.filter(p => p.isNew && !removed.has(p.id)).length,
+        t: { date: $('#date').value, start: $('#start').value, end: $('#end').value, place: $('#place').value, lat: t.lat, lon: t.lon, skunk: $('#skunk').checked, catches: readRows().flat(), rig: [...chosen], memo: $('#memo').value } }));
+      ownDraft = true;
+    } catch { /* 저장 공간이 꽉 차면 임시 저장만 건너뜀 */ }
+  };
+  queueDraft = () => { clearTimeout(dT); pend = true; dT = setTimeout(saveDraft, 300); };
+  flushDraft = () => { if (pend) { clearTimeout(dT); saveDraft(); } };
+  ['input', 'change', 'click'].forEach(ev => f.addEventListener(ev, queueDraft));
+  if (dShow) {
+    $('#draft-go').onclick = () => { if (liveMap) { liveMap.remove(); liveMap = null; } viewEdit(id, presetDate, pre, at, dShow); if (dShow.photosAdded) toast('사진은 남지 않아. 다시 넣어 줘.'); };
+    $('#draft-no').onclick = () => { localStorage.removeItem(DRAFT); $('#draft-b').remove(); };
+  }
+  app.querySelectorAll('[data-e]').forEach(b => b.onclick = () => {
+    if (snap() !== first && !confirm('지금 쓴 건 저장하지 않고 그 기록을 열까?')) return;
+    dropDraft(); location.replace(`#/e/${b.dataset.e}`);
+  });
+  // X: 쓰거나 고친 게 있으면 묻고 나감
+  $('#cancel').onclick = () => {
+    if (snap() !== first && !confirm(old ? '고친 내용을 저장하지 않고 나갈까?' : '쓴 기록을 저장하지 않고 나갈까?')) return;
+    dropDraft(); goBack(old ? `#/t/${t.id}` : '#/');
+  };
   if (old) $('#del').onclick = async () => {
     if (!confirm('이 출조 기록과 사진을 지울까? 되돌릴 수 없어.')) return;
     await DB.tx(['photos', 'trips'], st => { for (const p of t.photoIds) st('photos').delete(p); st('trips').delete(t.id); });
-    toast('지웠어.'); location.replace(`#/m/${t.date.slice(0, 7)}`);
+    dropDraft(true, true); toast('지웠어.'); location.replace(`#/m/${t.date.slice(0, 7)}`);
   };
   f.onsubmit = async e => {
     e.preventDefault();
     if (!$('#date').value) { toast('날짜를 넣어 줘.'); $('#date').focus(); return; }
-    $('#save').disabled = true;
+    const sv = [$('#save'), $('#save-top')];
+    sv.forEach(b => { b.disabled = true; });
     try {
       Object.assign(t, {
         date: $('#date').value, start: $('#start').value, end: $('#end').value, place: $('#place').value.trim(),
@@ -1013,9 +1217,11 @@ async function viewEdit(id, presetDate, pre, at) { // pre: 타임라인 후보 {
         for (const pid of removed) st('photos').delete(pid);
         st('trips').put(t);
       });
-      location.replace(`#/t/${t.id}`);
+      dropDraft(true, true); toast('저장했어.');
+      // 고치기는 왔던 상세로 돌아감(바꿔 끼우면 상세가 두 번 쌓여 [뒤로]를 두 번 눌러야 나갔음). 새 기록은 상세에 [같은 날 하나 더]
+      if (old) goBack(`#/t/${t.id}`); else { justSaved = t.id; location.replace(`#/t/${t.id}`); }
     } catch (err) {
-      toast('저장 못 했어: ' + (err && err.message || err)); $('#save').disabled = false;
+      toast('저장 못 했어: ' + (err && err.message || err)); sv.forEach(b => { b.disabled = false; });
     }
   };
 }
@@ -1083,6 +1289,7 @@ async function viewSettings() {
   $('#kf').onsubmit = async e => {
     e.preventDefault();
     const key = $('#key').value.trim();
+    if (!key && !s.khoaKey) return; // 넣은 적 없는 키를 빈 채로 저장: 아무것도 안 함("키를 비웠어"가 뜨던 것)
     Settings.set({ khoaKey: key });
     clearKhoa();
     if (!key) { toast('키를 비웠어.'); viewSettings(); return; }
@@ -1134,7 +1341,7 @@ async function importBackup(file) {
 }
 
 // ── 공유: 파일로 주고받기(서버 없음). 받은 기록은 shared 저장소에 따로 둠 ──
-const iga = s => { const c = s.charCodeAt(s.length - 1) - 0xAC00; return c >= 0 && c < 11172 ? (c % 28 ? '이' : '가') : '이(가)'; };
+const iga = s => jo(s, '이', '가');
 const blurSalt = () => Settings.get().blurSalt || (Settings.set({ blurSalt: newId() }), Settings.get().blurSalt);
 async function viewShare(preId) {
   const trips = (await DB.all('trips')).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start));
@@ -1147,7 +1354,7 @@ async function viewShare(preId) {
     return `${head}<label class="trip">
       <div class="dt" aria-hidden="true"><b>${+t.date.slice(8)}</b><small>${wdOf(t.date)}</small></div>
       <div class="info"><div class="pl">${esc(t.place || '장소 없음')}</div>
-        <div class="chips">${fishN(t) ? speciesCount(t).map(([sp, c]) => `<span class="chip">${esc(sp)} ${c}</span>`).join('') : '<span class="chip skunk">꽝</span>'}</div></div>
+        <div class="chips">${chipsOf(t)}</div></div>
       <input type="checkbox" data-id="${t.id}" aria-label="${md(t.date)} ${esc(t.place || '장소 없음')} 보내기"${sel.has(t.id) ? ' checked' : ''}></label>`;
   }).join('');
   app.innerHTML = `
@@ -1226,13 +1433,13 @@ async function viewReceived() {
     ${bar('받은 기록', `<button class="ib" id="back" aria-label="뒤로">${ICON('left')}</button>`)}
     <main>
       ${groups.length ? `<div style="padding:12px 16px 0"><a class="btn" href="#/map">${ICON('map')}출조 지도에서 비교</a></div>` + groups.map(([from, ts], i) => `
-        <div class="sec-t rl-h"><span>${esc(from)} · 기록 ${ts.length}건 · 조과 ${ts.reduce((a, t) => a + fishN(t), 0)}마리</span><button class="btn danger" data-delfrom="${i}">모두 지우기</button></div>
-        ${ts.map(t => `<a class="trip" href="#/r/${t.id}" aria-label="${esc(from)}, ${md(t.date)} ${esc(t.place || '장소 없음')}, ${fishN(t) ? '조과 ' + fishN(t) + '마리' : '꽝'}">
+        <div class="sec-t rl-h"><span>${esc(from)} · 기록 ${ts.length}건 · 조과 ${ts.reduce((a, t) => a + (isPlan(t) ? 0 : fishN(t)), 0)}마리</span><button class="btn danger" data-delfrom="${i}">모두 지우기</button></div>
+        ${ts.map(t => `<a class="trip" href="#/r/${t.id}" aria-label="${esc(from)}, ${md(t.date)} ${esc(t.place || '장소 없음')}, ${resTx(t)}">
           <div class="dt" aria-hidden="true"><b>${+t.date.slice(8)}</b><small>${wdOf(t.date)}</small></div>
           <div class="info" aria-hidden="true">
             <div class="pl">${esc(t.place || '장소 없음')}${t.blurred ? ' 근처' : ''}</div>
             <div class="sub">${+t.date.slice(0, 4)}년 ${+t.date.slice(5, 7)}월 · ${Lib.mulddae(t.date)}${t.lat == null ? ' · 위치 없음' : t.blurred ? ' · 위치 흐림' : ''}</div>
-            <div class="chips">${fishN(t) ? speciesCount(t).map(([sp, c]) => `<span class="chip">${esc(sp)} ${c}</span>`).join('') : '<span class="chip skunk">꽝</span>'}</div>
+            <div class="chips">${chipsOf(t)}</div>
           </div>${ICON('right').replace('class="ico"', 'class="ico chev"')}
         </a>`).join('')}`).join('')
       : '<div class="empty">받은 기록이 없어.<br>친구가 보낸 파일은 설정 &gt; 공유 &gt; 받은 기록 열기로 열어.</div>'}
@@ -1294,7 +1501,7 @@ const routes = [
   [/^#\/m\/(\d{4}-\d{2})$/, viewMonth],
   [/^#\/t\/([\w-]+)$/, viewTrip],
   [/^#\/new(?:\/(\d{4}-\d{2}-\d{2}))?$/, d => viewEdit(null, d)],
-  [/^#\/new\/sp\/([^/]+)$/, async id => { const s = findSpot(decodeURIComponent(id), await DB.all('trips')); return s ? viewEdit(null, null, null, s) : location.replace('#/new'); }],
+  [/^#\/new\/sp\/([^/]+)(?:\/(\d{4}-\d{2}-\d{2}))?$/, async (id, d) => { const s = findSpot(decodeURIComponent(id), await DB.all('trips')); return s ? viewEdit(null, d || null, null, s) : location.replace('#/new'); }], // d: 포인트 화면에서 보던 날짜(오늘이 아니면)
   [/^#\/d\/(\d{4}-\d{2}-\d{2})$/, viewDay],
   [/^#\/e\/([\w-]+)$/, id => viewEdit(id)],
   [/^#\/s$/, viewSettings],
@@ -1314,8 +1521,12 @@ async function route() {
   const h = location.hash || '#/';
   const r = routes.find(([re]) => re.test(h));
   if (!r) { location.replace('#/'); return; }
-  try { await r[1](...r[0].exec(h).slice(1)); } catch (err) { app.innerHTML = `<p class="empty">문제가 생겼어: ${esc(err && err.message || err)}</p>`; console.error(err); }
-  window.scrollTo(0, 0);
+  flushDraft(); flushDraft = () => {}; // 쓰던 기록 화면을 떠나기 전에 남은 입력까지 임시 저장
+  // 새 화면을 처음 그리는 순간 맨 위로. 화면이 날씨·예보를 받을 때까지 기다리면 그 1~3초 동안 앞 화면 스크롤 위치로 보이다가 튐
+  const top = new MutationObserver(() => { top.disconnect(); window.scrollTo(0, 0); });
+  top.observe(app, { childList: true });
+  try { await r[1](...r[0].exec(h).slice(1)); } catch (err) { app.innerHTML = `<p class="empty">문제가 생겼어: ${esc(err && err.message || err)}</p>`; window.scrollTo(0, 0); console.error(err); }
+  top.disconnect();
 }
 addEventListener('hashchange', () => { inApp = true; route(); });
 route();

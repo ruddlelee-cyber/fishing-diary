@@ -20,6 +20,7 @@
   color-scheme:dark;
 }
 *{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important} /* display를 준 칸(지역 탭·구분 칩 등)이 hidden을 덮어 안 숨던 것(⑥-L) */
 html{-webkit-text-size-adjust:100%}
 body{font-family:Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.5;word-break:keep-all;overflow-wrap:break-word;max-width:480px;margin:0 auto;min-height:100vh}
 button,input,textarea,select{font:inherit;color:inherit}
@@ -55,6 +56,7 @@ main{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
 .mark.fish{background:var(--accent)}
 .mark.skunk{border:2px solid var(--skunk)}
 .mark.missed{border:2px dashed var(--accent)}
+.mark.plan{border:2px solid var(--tide);border-radius:2px;transform:rotate(45deg)} /* 예정: 꽝(회색 동그라미)과 모양으로도 다르게 */
 .legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--muted);padding:12px 20px 0}
 .legend span{display:flex;align-items:center;gap:6px}
 .legend .mark{position:static}
@@ -85,6 +87,8 @@ main{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
 .chip{font-size:13px;line-height:1.4;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);white-space:nowrap}
 .chip.skunk{background:var(--skunk-bg);color:var(--skunk-ink)}
+.chip.plan{background:var(--tide-soft);color:var(--tide-ink);border:1px dashed var(--tide)}
+.head h2 .chip{font-size:13px;font-weight:600;vertical-align:3px}
 .fab{position:fixed;right:max(16px,calc(50vw - 224px));bottom:calc(20px + env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;gap:6px;height:56px;padding:0 20px 0 16px;border-radius:28px;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:16px;box-shadow:0 4px 14px rgba(184,80,30,.35)}
 .fab:active{background:var(--accent-press)}
 /* 입질 예보·지수 */
@@ -134,6 +138,7 @@ main{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
 .row .t{width:44px;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
 .row .fn{flex:1;font-weight:500}
 .row .s{font-size:13px;color:var(--muted)}
+.row .fn .x{font-weight:700;color:var(--accent-ink);margin-left:4px}
 .rig{padding:0 16px;display:flex;flex-wrap:wrap;gap:8px}
 .rig span{font-size:14px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 .memo{margin:0 16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-size:16px;line-height:1.65;white-space:pre-wrap}
@@ -176,7 +181,47 @@ label.toggle{display:flex;align-items:center;gap:10px;min-height:48px;font-size:
 .addrow .in{flex:1}
 .actions{display:flex;gap:8px;margin:28px 0 8px}
 .actions .btn{flex:1;height:52px;font-size:16px}
-.locrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.locrow{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px}
+/* 기록 화면 쓰기 편하게(⑥-B 시뮬레이션 12-14): 위 띠 저장, 누르면 바로 고르는 단추(날짜·내 출조지·어종), 위치 줄 */
+.bar .save-h{background:var(--accent);color:var(--on-accent);font-size:15px;font-weight:700;padding:0 16px;margin-right:2px}
+.bar .save-h:active{background:var(--accent-press)}
+.bar .save-h[disabled]{opacity:.5}
+.qpick{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.qpick button{min-height:44px;padding:6px 14px;border-radius:999px;border:1px solid var(--line-2);background:var(--card);font-size:15px}
+.qpick button[aria-pressed="true"],.qpick button.on{background:var(--tide-soft);border-color:var(--tide);color:var(--tide-ink);font-weight:600}
+/* 어종 단추: 이름 + 마릿수 배지(자리를 늘 잡아 둬서 눌러도 단추 폭이 안 바뀜) */
+.qpick.sp button{display:inline-flex;align-items:center;gap:6px;padding:6px 6px 6px 14px}
+.qpick.sp .cnt{min-width:26px;height:26px;padding:0 4px;border-radius:13px;background:var(--press);color:var(--muted);font-size:14px;font-weight:700;line-height:26px;text-align:center;font-variant-numeric:tabular-nums}
+.qpick.sp button.on .cnt{background:var(--tide);color:var(--on-sel)}
+:root:not([data-theme="dark"]) .qpick.sp button.on .cnt{color:#fff}
+/* 날짜 옆 요일, 시간 칸 [지금]·다음 날 */
+.dt-row{display:flex;align-items:center;gap:10px}
+.dt-row .in{flex:1;min-width:0}
+.dwd{flex:none;font-size:16px;font-weight:700;color:var(--tide-ink)}
+.two .tl{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:4px}
+.two .tl label{margin:0}
+.tl .now{min-height:44px;margin:-12px -6px -12px 0;padding:0 8px;color:var(--tide-ink);font-size:13px;font-weight:700}
+.nx{color:var(--accent-ink);font-weight:700}
+/* 접은 조과 한 줄: 주꾸미 12마리 [크기·시간] [−] */
+.catch.fold{display:flex;align-items:center;gap:8px;min-height:52px;padding:4px 0}
+.catch.fold .fn{flex:1;min-width:0;font-size:16px;font-weight:600}
+.catch.fold .cnt{font-size:16px;color:var(--accent-ink);font-variant-numeric:tabular-nums}
+.catch.fold .lnk{font-size:13px}
+.catch.fold .del{width:44px;font-size:24px;line-height:1}
+/* 기록 화면 위 알림(저장 안 한 기록·오늘 기록) */
+.nbox{margin-top:16px;padding:12px 14px;border-radius:12px;background:var(--tide-soft);border:1px solid var(--tide-line);font-size:14px;color:var(--ink)}
+.nbox+.nbox{margin-top:8px}
+.nbox .addrow{flex-wrap:wrap}
+.nbox .btn{flex:1 1 auto;height:44px;font-size:14px}
+/* 상세: [고치기] 글자 단추, 새로 저장한 뒤 [같은 날 하나 더] */
+.bar .ib.txt{font-size:15px;font-weight:600;padding:0 12px}
+main > .actions.again{margin:12px 0 0}
+.again .btn{height:48px;padding:0 10px;font-size:15px;white-space:nowrap}
+.note a{color:var(--tide-ink);font-weight:600;text-decoration:underline}
+.locline{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+.locline .hint{margin-top:0}
+.locline .lnk{flex:none}
+#loc.ok{color:var(--tide-ink)}
 .locrow .btn{padding:0 6px;font-size:14px;white-space:nowrap}
 .locrow .btn[aria-expanded="true"]{background:var(--tide-soft);border-color:var(--tide);color:var(--tide-ink);font-weight:600}
 /* 지도 (Leaflet) */
@@ -213,6 +258,8 @@ label.toggle{display:flex;align-items:center;gap:10px;min-height:48px;font-size:
 .pin.fish::before{background:var(--accent);border:2.5px solid #fff}
 .pin.skunk::before{background:#fff;border:3px solid var(--skunk)}
 .pin.cand::before{background:var(--tide-ink);border:2.5px solid #fff}
+.pin.plan::before{background:var(--card);border:3px dashed var(--tide)}
+.pin.plan b{color:var(--ink)}
 .pin.cand b{color:#fff}
 .pin b{position:relative;font-size:12px;font-weight:700;line-height:1}
 .pin.fish b{color:var(--on-accent)}
