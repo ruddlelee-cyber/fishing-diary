@@ -255,22 +255,28 @@
   }
 
   // ── 공유: 위치 흐리기 ──
-  // 같은 자리(소수 4자리, 약 10m)는 늘 같은 곳으로 1~2km 옮김. 매번 다르게 옮기면 여러 번 받은 값의 평균으로 원래 자리가 드러나서.
-  // salt는 폰마다 한 번 만든 임의 값이라 이 함수를 알아도 거꾸로 못 구함
-  // shortcut: salt가 폰에만 있어 폰을 바꾸면 같은 자리가 다른 곳으로 옮겨짐, 문제가 되면 salt를 백업에 넣음
-  function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0; return h / 4294967296; }
-  function blurPoint(lat, lon, salt) {
-    const k = `${salt}|${lat.toFixed(4)}|${lon.toFixed(4)}`;
-    const ang = fnv(k + '|a') * 2 * Math.PI, km = 1 + fnv(k + '|d');
+  // 처음 보낸 자리에서 300m 안이면 늘 같은 곳으로 1~2km 옮김. 기록마다 다르게 옮기면 여러 번 받은 값의 평균으로 원래 자리가 드러나서
+  // (전에는 10m만 달라도 따로 옮겨서, 50m 안의 기록 50건이면 평균이 0.23km까지 좁혀졌음).
+  // spots: [위도, 경도, 옮긴 위도, 옮긴 경도] 목록. 새 자리면 여기에 더하니 부른 쪽이 저장해 둘 것. 옮길 값은 무작위라 이 함수를 알아도 거꾸로 못 구함
+  // shortcut: spots가 폰에만 있어 폰을 바꾸면 같은 자리가 다른 곳으로 옮겨짐, 문제가 되면 백업에 넣음
+  const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+  function blurPoint(lat, lon, spots) {
     const r4 = x => Math.round(x * 1e4) / 1e4;
-    return { lat: r4(lat + km / 111.32 * Math.cos(ang)), lon: r4(lon + km / (111.32 * Math.cos(rad(lat))) * Math.sin(ang)) };
+    let a = spots.find(s => distKm({ lat: s[0], lon: s[1] }, { lat, lon }) <= 0.3);
+    if (!a) {
+      const ang = rnd() * 2 * Math.PI, km = 1.3 + 0.4 * rnd(); // 처음 자리에서 1.3~1.7km = 300m 안의 다른 자리에서 1~2km
+      a = [r4(lat), r4(lon), r4(lat + km / 111.32 * Math.cos(ang)), r4(lon + km / (111.32 * Math.cos(rad(lat))) * Math.sin(ang))];
+      spots.push(a);
+    }
+    return { lat: a[2], lon: a[3] };
   }
   // 보낼 기록 하나: 정해진 칸만 고름. 날씨 자료의 key(날짜|위도|경도)는 정확한 자리가 남아서 뺌
-  function shareTrip(t, { salt = null, photos = true } = {}) {
+  function shareTrip(t, { spots = null, photos = true, salt } = {}) { // spots를 주면 위치를 흐림
+    if (salt && t.lat != null) throw new Error('옛 app.js와 섞임'); // 올린 직후 옛 app.js가 남아 salt로 부르면 원래 좌표가 나가서, 파일을 못 만들게 막음
     const s = { id: t.id, date: t.date, start: t.start, end: t.end, place: t.place, lat: t.lat, lon: t.lon, skunk: !!t.skunk,
       catches: t.catches || [], rig: t.rig || [], memo: t.memo || '', photoIds: photos ? t.photoIds || [] : [] };
     if (t.cond && t.cond.raw) s.cond = { raw: t.cond.raw };
-    if (salt && t.lat != null) Object.assign(s, blurPoint(t.lat, t.lon, salt), { blurred: true });
+    if (spots && t.lat != null) Object.assign(s, blurPoint(t.lat, t.lon, spots), { blurred: true });
     return s;
   }
   // 받은 기록 하나(공유 파일·백업 공통). photosOf(photoIds) → 사진 data URL 목록(이미지만 남김)

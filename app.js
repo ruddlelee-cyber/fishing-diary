@@ -84,7 +84,63 @@ let inApp = false;
 const goBack = fallback => (inApp ? history.back() : location.replace(fallback));
 const bar = (title, left = '', right = '<span class="sp"></span>') => `<header class="bar">${left || '<span class="sp"></span>'}<h1>${title}</h1>${right}</header>`;
 
-// ── 날씨·바다 자동 채움 (Open-Meteo, 키 없음, 비상업 무료) ──
+// ── 안내(12-15): 출처 링크, 낚시 포인트 안전 안내, 안내 화면(#/info). 여러 화면이 같은 글을 쓰게 여기 모음 ──
+const ext = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`, portal = (n, t, k = 'openapi') => ext(`https://www.data.go.kr/data/${n}/${k}.do`, t);
+const KOGL = ext('https://www.kogl.or.kr/info/licenseType1.do', '공공누리 1유형');
+const SRC_OM = `${ext('https://open-meteo.com/', 'Open-Meteo.com')} 모델 값(${ext('https://creativecommons.org/licenses/by/4.0/deed.ko', 'CC BY 4.0')})`;
+const SRC_TIDE = `국립해양조사원 ${portal(15156018, '조석예보')}(${KOGL})`, SRC_FISH = `국립해양조사원 ${portal(15142486, '바다낚시지수')}(${KOGL})`;
+const PT_SRC = `포인트 정보: 해양수산부 공동활용체계 ${portal(15148580, '갯바위 낚시포인트', 'fileData')}·${portal(15148435, '선상 낚시포인트', 'fileData')}(공공데이터포털, 파일 이름 기준 갯바위 2022년 말·선상 2023년 말)`;
+const TELL = ext('https://github.com/ruddlelee-cyber/fishing-diary/issues', '공개 문의 게시판(GitHub)');
+const SAFE_FC = '물때·파고·입질은 예보나 계산값이라 실제와 달라. 출항이나 갯바위 진입을 이걸로 정하지 마.';
+// 공공 포인트를 보여 주는 화면에는 누르지 않아도 보이게 넣음. when: 자료 시점
+const safeUl = when => `<ul>
+  <li>낚시해도 되는 곳이라거나 안전하다는 뜻이 아니야. 해양수산부 공공자료(파일 이름 기준 ${when})를 옮긴 거라 그 뒤 바뀐 건 빠졌을 수 있어.</li>
+  <li>출입이나 낚시가 막힌 곳(항만 방파제, 무인도 포함)이 섞여 있을 수 있고, 어기면 과태료나 처벌은 본인이 받아. 시·군·구와 해양경찰 공고, 현장 안내판을 먼저 봐. 앱과 다르면 현장이 맞아.</li>
+  <li>${SAFE_FC}</li>
+  <li>구명조끼를 입고, 혼자 가지 말고, 물 들어오는 시각을 알아 둬. 사고가 나면 119에 신고해.</li>
+  <li>막힌 곳이나 잘못된 곳은 ${TELL}에 알려 줘. 확인하고 뺄게. 그 전까지는 현장 안내를 따라 줘.</li></ul>`;
+const SAFE_MAP = '이 포인트들은 낚시가 허용됐거나 안전하다는 목록이 아니야. 2022·2023년 말 자료라 그 뒤 바뀐 건 빠졌을 수 있어. 막힌 곳이 섞여 있을 수 있고 들어가면 과태료나 처벌은 본인이 받으니, 가기 전에 공고와 현장 안내판을 확인해.'; // 지도에는 링크 없이: 다른 화면에 다녀오면 찍은 자리와 이름이 지워져서
+const SAFE_PT = `${SAFE_MAP} <a href="#/info">안전 수칙과 전체 안내</a>`;
+// 항구·섬 예보지점 화면용
+const SAFE_ST = '항구·섬 목록은 예보지점이야. 낚시해도 되거나 안전한 곳이라는 뜻이 아니야. 항구나 방파제는 출입이 막혔을 수 있으니 가기 전에 공고와 현장 안내판을 확인해. 어기면 과태료나 처벌은 본인이 받아. 앱과 다르면 현장이 맞아. ';
+const SAFE_OFF = '막힌 곳인지 확인하지 못해서 목록과 지도에서 뺀 곳이야. 군사구역일 수도 있어. 시·군·구나 해양경찰에 확인하기 전에는 가지 마. 어기면 과태료나 처벌은 본인이 받아. ';
+function viewInfo() {
+  app.innerHTML = `
+    ${bar('안내', `<button class="ib" id="back" aria-label="뒤로">${ICON('left')}</button>`)}
+    <main class="info-v">
+      <h2>낚시 포인트와 안전</h2>
+      ${safeUl('갯바위 2022년 말, 선상 2023년 말')}
+      <h2>개인정보와 위치</h2>
+      <ul>
+        <li>기록·사진·위치·인증키는 이 폰 브라우저 안에만 저장돼. 개발자에게 보내는 기능이 없어. 브라우저 데이터를 지우면 같이 사라져.</li>
+        <li>회원가입, 광고, 방문 통계가 없어. 만 14세 미만의 개인정보를 따로 받지 않아.</li>
+        <li>'지금 위치'는 누를 때만 써. 허용하지 않아도 지도에서 자리를 골라 쓸 수 있어.</li>
+        <li>사진을 넣으면 사진에 든 찍은 시각과 위치를 이 폰 안에서 읽어 빈칸을 채워. 구글 타임라인 파일도 이 폰 안에서만 읽어. 원하지 않으면 저장하기 전에 위치를 지워.</li>
+        <li>날씨와 바다 값을 받으려고 낚시 자리 좌표를 약 1km 단위로 줄여 날짜와 함께 스위스의 날씨 서비스 ${ext('https://open-meteo.com/en/terms', 'Open-Meteo')}로 보내. 위치가 있는 기록을 저장하거나 열 때, 출조지 예보를 볼 때야. 그쪽은 좌표가 든 접속 기록을 90일 뒤에 지운다고 밝혀.</li>
+        <li>지도를 열면 보고 있는 지역(확대할수록 좁은 지역)과 접속 정보(IP 주소)가 ${ext('https://osmfoundation.org/wiki/Privacy_Policy', 'OpenStreetMap')}으로 가.</li>
+        <li>국립해양조사원 인증키를 넣었으면 예보지점, 날짜, 인증키가 공공데이터포털로 가. 네 좌표는 안 가.</li>
+        <li>'네이버지도에서 열기'를 누르면 그 자리의 정확한 좌표와 장소 이름이 네이버지도 앱으로 가.</li>
+        <li>이 앱 주소는 ${ext('https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages', 'GitHub')}가 운영하고 방문자의 IP 주소를 남겨.</li>
+        <li>기록 파일은 네가 보낼 때만 나가. '위치 흐리게 보내기'를 켜면 자리를 1~2km 옮기지만 장소 이름, 조행기, 사진은 그대로 가. 다른 사람 얼굴이 나온 사진은 허락받고 보내.</li>
+        <li>백업 파일에는 정확한 자리, 사진, 친구에게 받은 기록이 그대로 들어 있어. 남에게 주지 마.</li>
+        <li>물어볼 게 있으면 ${TELL}에 남겨 줘. 누구나 볼 수 있는 곳이라 개인정보나 자리 좌표는 적지 마.</li>
+      </ul>
+      <h2>자료 출처</h2>
+      <ul>
+        <li>날씨·바람·파고·수온·조위 그래프: ${SRC_OM}. 시간대별 값이나, 낚시한 시간의 평균·최댓값으로 보여 줘.</li>
+        <li>만조·간조: ${SRC_TIDE}. 인증키가 없으면 위 모델 조위에서 찾은 값이야.</li>
+        <li>입질: ${SRC_FISH}. 오전·오후 중 높은 쪽을 골라 보여 줘.</li>
+        <li>조석예보와 바다낚시지수는 국립해양조사원이 값을 받은 해(올해는 ${new Date().getFullYear()}년)에 작성해 공공누리 1유형으로 개방한 자료야. 공공데이터포털에서 무료로 받을 수 있어.</li>
+        <li>${PT_SRC}</li>
+        <li>물때: 음력으로 계산한 서해 7물때식(음력 8·23일 조금)</li>
+        <li>지도: © ${ext('https://www.openstreetmap.org/copyright', 'OpenStreetMap')} contributors(ODbL), ${ext('https://leafletjs.com/', 'Leaflet')}(BSD-2)</li>
+      </ul>
+      <p class="src">국립해양조사원이나 해양수산부가 만들거나 후원한 앱이 아니야. 2026-12-15에 쓴 안내야.</p>
+    </main>`;
+  $('#back').onclick = () => goBack('#/s');
+}
+
+// ── 날씨·바다 자동 채움 (Open-Meteo, 키 없음, 비상업 무료). 좌표는 소수 2자리(약 1km)로 줄여 보냄: 모델 격자가 더 커서 값은 거의 같고 정확한 자리는 밖으로 안 나감 ──
 async function getJSON(url) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
   try { const r = await fetch(url, { signal: ctl.signal }); return r.ok ? await r.json() : null; } catch { return null; } finally { clearTimeout(t); }
@@ -95,7 +151,7 @@ async function fetchCond(t) {
   if (age < -14) return null; // 2주보다 먼 미래는 예보가 없음
   // 전날~다음 날 사흘을 받음: 자정 넘긴 밤낚시와 자정 근처 만조·간조까지. 그날 0시 = 24번째 칸(raw.off)
   const day = n => Lib.dateOf(Lib.dayNum(t.date) + n);
-  const q = `latitude=${t.lat.toFixed(4)}&longitude=${t.lon.toFixed(4)}&start_date=${day(-1)}&end_date=${day(1)}&timezone=Asia%2FSeoul`;
+  const q = `latitude=${t.lat.toFixed(2)}&longitude=${t.lon.toFixed(2)}&start_date=${day(-1)}&end_date=${day(1)}&timezone=Asia%2FSeoul`;
   const wxBase = age > 85 ? 'https://archive-api.open-meteo.com/v1/archive' : 'https://api.open-meteo.com/v1/forecast';
   const [mar, wx] = await Promise.all([
     getJSON(`https://marine-api.open-meteo.com/v1/marine?${q}&hourly=wave_height,sea_surface_temperature,sea_level_height_msl`),
@@ -234,7 +290,7 @@ async function fillFc(trips) {
   const days = r.days.filter(d => d.date >= todayStr());
   if (!days.length) { body.innerHTML = '<p>이 지점 예보가 아직 없어.</p>'; return; }
   body.innerHTML = (fcAll ? days : days.slice(0, 3)).map(d => `<div class="fc-row"><div class="fc-day"><b>${+d.date.slice(8)}</b> ${wdOf(d.date)}<small>${Lib.mulddae(d.date)}</small></div><div class="fc-sp">${d.sp.map(lvRow).join('')}</div></div>`).join('') +
-    `<div class="fc-f"><span>국립해양조사원 바다낚시지수 · ${cur.s ? `${esc(cur.s.name)}엔 지수가 따로 없어 가장 가까운 ${esc(cur.p[1])} 갯바위 지점(${fmt(cur.d, 0)}km) 기준이야` : `방파제 지수가 따로 없어 가장 가까운 갯바위 기준이야${base ? ' · 거리는 마지막 출조 장소에서' : ''}`}</span>${days.length > 3 ? `<button class="lnk" id="fc-more" aria-expanded="${fcAll}">${fcAll ? '3일만 보기' : `${days.length}일 모두 보기`}</button>` : ''}</div>`;
+    `<div class="fc-f"><span>${SRC_FISH} · ${cur.s ? `${esc(cur.s.name)}엔 지수가 따로 없어 가장 가까운 ${esc(cur.p[1])} 갯바위 지점(${fmt(cur.d, 0)}km) 기준이야` : `방파제 지수가 따로 없어 가장 가까운 갯바위 기준이야${base ? ' · 거리는 마지막 출조 장소에서' : ''}`}</span>${days.length > 3 ? `<button class="lnk" id="fc-more" aria-expanded="${fcAll}">${fcAll ? '3일만 보기' : `${days.length}일 모두 보기`}</button>` : ''}</div>`;
   if ($('#fc-more')) $('#fc-more').onclick = () => { fcAll = !fcAll; $('#fc-pt').remove(); fillFc(trips); };
 }
 // 저장된 원자료로 낚시한 시간대 요약을 다시 계산 (시간만 바꿔도 다시 안 불러오게)
@@ -434,7 +490,7 @@ const wxP = new Map();
 function spotWx(s) {
   const k = `${s.lat.toFixed(3)},${s.lon.toFixed(3)}`, hit = wxP.get(k);
   if (hit && Date.now() - hit.at < 36e5) return hit.p;
-  const q = `latitude=${s.lat.toFixed(4)}&longitude=${s.lon.toFixed(4)}&past_days=1&forecast_days=8&timezone=Asia%2FSeoul`; // 보여 주는 7일 앞뒤로 하루씩: 자정 근처 만조·간조를 찾으려고
+  const q = `latitude=${s.lat.toFixed(2)}&longitude=${s.lon.toFixed(2)}&past_days=1&forecast_days=8&timezone=Asia%2FSeoul`; // 보여 주는 7일 앞뒤로 하루씩: 자정 근처 만조·간조를 찾으려고
   const p = Promise.all([
     getJSON(`https://api.open-meteo.com/v1/forecast?${q}&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&wind_speed_unit=ms`),
     getJSON(`https://marine-api.open-meteo.com/v1/marine?${q}&hourly=wave_height,sea_surface_temperature,sea_level_height_msl`),
@@ -481,7 +537,8 @@ async function viewSpots() {
         <select class="fc-sel sort" id="sp-sort" aria-label="순서">${[['fish', '입질 높은 순'], ['wind', '바람 약한 순'], ['mine', '고른 순']].filter(([v]) => key || v !== 'fish').map(([v, t]) => `<option value="${v}"${v === spSort ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
         ${key ? '' : '<p class="note" style="padding-top:0;padding-bottom:8px">입질 지수는 설정에 국립해양조사원 키를 넣으면 카드마다 나와. <a href="#/s">설정 열기</a></p>'}
         <div id="sp-list" aria-live="polite"><p class="note">불러오는 중…</p></div>
-        <p class="src">만조·간조·입질: 국립해양조사원(공공누리 1유형) · 바람·파고·수온: Open-Meteo.com 모델 값(CC BY 4.0) · 물때: 서해 7물때식(남해 8물때식과 하루 어긋날 수 있어)<br>방파제 지수가 따로 없어 입질은 가장 가까운 갯바위 기준이야</p>`
+        <p class="note">낚시가 허용됐거나 안전한 곳이라는 뜻이 아니야. ${SAFE_FC} <a href="#/info">전체 안내</a></p>
+        <p class="src">만조·간조: ${key ? `${SRC_TIDE}('모델 조위'라고 적힌 곳은 Open-Meteo) · 입질: ${SRC_FISH}` : 'Open-Meteo 모델 조위에서 찾은 값'} · 바람·파고·수온: ${SRC_OM} · 물때: 서해 7물때식(남해 8물때식과 하루 어긋날 수 있어)${key ? '<br>방파제 지수가 따로 없어 입질은 가장 가까운 갯바위 기준이야' : ''}</p>`
       : `<div class="empty">아직 고른 출조지가 없어.<br>자주 가는 곳을 골라 두면 날짜마다 한 화면에서 비교해.</div><div class="actions"><a class="btn pri" href="#/sp/add">출조지 고르기</a></div>`}
     </main>`;
   $('#back').onclick = () => goBack('#/');
@@ -509,7 +566,9 @@ function spotCard(i) {
   </a>`;
 }
 // ── 낚시 포인트: 해양수산부 공공 파일(points.js, 사용자 "A" 12-12). [id, 구분, 지역 탭, 묶음, 이름, 수심, 바닥, 좋은 물때, 대상(어종:방법|…), 시군, 위도, 경도] ──
-const PTS = window.POINTS || [];
+// 이름에 초소·기지가 든 포인트: 군사 통제구역인지 확인할 때까지 숨김(12-15). 잘못됐다고 확인한 포인트도 여기 넣으면 목록·지도에서 빠짐
+const PT_OFF = new Set(['r211', 'r226', 'r750', 'r308', 'r417', 'r39']);
+const PT_NOTES = (window.POINTS || []).notes || {}, PTS = (window.POINTS || []).filter(p => !PT_OFF.has(p[0]));
 const PT = new Map(PTS.map(p => [p[0], p]));
 const ptSpot = p => ({ id: p[0], name: p[4], lat: p[10], lon: p[11] });
 const ptFish = p => (p[8] ? p[8].split('|').map(x => x.split(':')) : []);
@@ -518,7 +577,6 @@ const ptSub = p => [p[1], p[5], p[6], ptFish(p).map(f => f[0]).join('·')].filte
 const siGun = s => String(s || '').replace(/^(충청|전라|경상)(남|북)도/, (m, a, b) => ({ 충청: '충', 전라: '전', 경상: '경' })[a] + b).replace(/^(\S+?)(광역시|특별시|특별자치시|특별자치도|도)(?=\s|$)/, '$1');
 const KINDS = ['방파제', '갯바위', '선착장', '해변', '기타'];
 const winText = w => w.map(([a, b]) => `${Lib.hhmm(a)}~${Lib.hhmm(Math.min(b, 23.99))}`).join(' · ');
-const PT_SRC = '포인트 정보: 해양수산부 공동활용체계 갯바위·선상 낚시포인트(공공데이터포털, 갯바위 2022년 말·선상 2023년 말 기준)';
 // 출조지 고르기(사용자 "즐겨찾기 해놓은건 다 상단으로"·"목록은 … 누르면 쭉 나오는걸로", ⑥-I 12-13): 위에서 ★즐겨찾기(별표 전부, 탭 상관없음) → 지도에서 찍기 → 접힌 '목록에서 고르기'
 // 목록 = 별표 뺀 내 포인트(기록한 곳·지도에서 찍은 곳) + 지역마다 공공 낚시 포인트(섬·해역 묶음) + 항구·섬 예보지점 150곳
 let spTab = '경기·인천', spKind = '전부', spOpen = false; // spOpen: 목록 펼침, 포인트를 보고 돌아와도 그대로
@@ -528,7 +586,7 @@ async function viewSpotAdd() {
   for (const t of trips) if (!mine.has('p:' + t.place)) mine.set('p:' + t.place, { id: 'p:' + t.place, name: t.place, lat: t.lat, lon: t.lon }); // 이름마다 가장 최근 좌표
   for (const s of mySpots()) if (/^[mp]:/.test(s.id)) mine.set(s.id, s); // 저장해 둔 정보가 기록에서 만든 값보다 앞섬
   const west = Lib.coastSpots();
-  const find = id => mine.get(id) || (PT.has(id) ? ptSpot(PT.get(id)) : west.find(x => x.id === id));
+  const find = id => mine.get(id) || (PT.has(id) ? ptSpot(PT.get(id)) : west.find(x => x.id === id) || favs.find(x => x.id === id)); // favs: 목록에서 숨긴 포인트(PT_OFF)를 즐겨찾기한 것
   const sub = s => { const st = Lib.nearest(Lib.TIDE_STN, s.lat, s.lon), fp = Lib.nearest(ROCKS(), s.lat, s.lon);
     return `만조·간조 ${nearTx(st)} · ${fp.dist <= 40 ? `입질 ${fp.row[1]} ${fmt(fp.dist, 0)}km` : `입질 지수 없음(${fmt(fp.dist, 0)}km)`}`; };
   const row = (s, text) => { const on = starred().some(x => x.id === s.id);
@@ -549,6 +607,7 @@ async function viewSpotAdd() {
       <div class="actions"><button class="btn" id="pk-map" aria-expanded="false" aria-controls="pk-box">${ICON('pin')}목록에 없는 곳 · 지도에서 찍기</button></div>
       <div id="pk-box" hidden style="padding:0 16px">
         <div class="map pick" id="pk-m" aria-label="출조지 고르는 지도"></div>
+        <p class="note pt-n">${SAFE_MAP}</p>
         <p class="hint" id="pk-ll">점은 공공 낚시 포인트야(누르면 이름). 방파제처럼 목록에 없는 곳은 지도를 눌러 찍어.</p>
         <div class="addrow"><label for="pk-kind" class="sr" style="position:absolute;left:-9999px">구분</label><select class="fc-sel" id="pk-kind">${KINDS.map(k => `<option>${k}</option>`).join('')}</select><label for="pk-name" class="sr" style="position:absolute;left:-9999px">출조지 이름</label><input class="in" id="pk-name" maxlength="40" placeholder="이름 (예: 오천항 방파제)"><button class="btn pri" id="pk-add">넣기</button></div>
       </div>
@@ -557,6 +616,7 @@ async function viewSpotAdd() {
         <div class="search"><label for="sp-q" class="sr" style="position:absolute;left:-9999px">포인트·섬·항구 이름 찾기</label><input class="in" id="sp-q" type="search" placeholder="포인트·섬·항구 이름 찾기" autocomplete="off"></div>
         <div class="tabs" role="group" aria-label="지역">${Object.keys(Lib.REGIONS).map(r => `<button class="tab" data-r="${r}" aria-pressed="${r === spTab}">${r}</button>`).join('')}</div>
         <div class="kinds" role="group" aria-label="구분">${['전부', '갯바위', '선상', '항구·섬'].map(k => `<button class="kind" data-k="${k}" aria-pressed="${k === spKind}">${k}</button>`).join('')}</div>
+        <p class="note">${SAFE_PT}</p>
         <div id="sp-rows"></div>
       </div>
     </main>`;
@@ -565,7 +625,7 @@ async function viewSpotAdd() {
     const by = new Map();
     for (const s of favs) { const r = regionOf(s); by.set(r, [...(by.get(r) || []), s]); }
     const regs = [...by.keys()].sort((a, b) => (REG.indexOf(a) + 1 || 99) - (REG.indexOf(b) + 1 || 99));
-    $('#fav').innerHTML = favs.length ? regs.map(r => `<div class="fav-r">${esc(r)}</div><div class="card">${by.get(r).map(favRow).join('')}</div>`).join('')
+    $('#fav').innerHTML = favs.length ? (favs.some(s => PT.has(s.id) || PT_OFF.has(s.id)) ? `<p class="note" style="padding-top:0">${SAFE_PT}</p>` : '') + regs.map(r => `<div class="fav-r">${esc(r)}</div><div class="card">${by.get(r).map(favRow).join('')}</div>`).join('')
       : '<div class="empty">아직 즐겨찾기가 없어.<br>지도에서 찍거나 목록에서 ☆를 누르면 여기 맨 위에 모여.</div>';
     favN();
   };
@@ -667,7 +727,7 @@ function infoHtml(p, s, i) {
   const tideV = tide ? `${esc(tide)}${w.length ? `<span class="now">${+i.date.slice(8)}일 ${winText(w)}</span><small>그날 만조·간조를 셋으로 나눠 셈한 대략값${i.model ? '(모델 조위)' : ''}</small>` : ''}` : '';
   const rows = p
     ? r('구분', esc(`${p[1]} · ${p[9]}`)) + r('수심·바닥', esc([p[5], p[6]].filter(Boolean).join(' · '))) + r('좋은 물때', tideV)
-      + r('대상', ptFish(p).map(([f, m]) => `${esc(f)} <small>${esc(m)}</small>`).join('<br>')) + r('주의', esc((PTS.notes || {})[p[3]] || ''))
+      + r('대상', ptFish(p).map(([f, m]) => `${esc(f)} <small>${esc(m)}</small>`).join('<br>')) + r('주의', esc(PT_NOTES[p[3]] || ''))
     : r('구분', esc(s.kind || '')) + r('수심·바닥', esc([s.depth, s.bottom].filter(Boolean).join(' · '))) + r('좋은 물때', tideV) + r('메모', esc(s.memo || '').replace(/\n/g, '<br>'));
   return rows ? `<div class="pinfo">${rows}</div>` : '';
 }
@@ -688,7 +748,8 @@ async function viewSpot(rawId) {
   app.innerHTML = `
     ${bar(esc(s.name), `<button class="ib" id="back" aria-label="출조지 비교로">${ICON('left')}</button>`, `<button class="ib star-h" id="star" aria-pressed="${on()}" aria-label="내 출조지에 ${on() ? '넣음' : '넣기'}">${on() ? '★' : '☆'}</button>`)}
     ${days.html}
-    <main><div id="sp-one" aria-live="polite"><p class="note">불러오는 중…</p></div></main>`;
+    <main>${p ? `<section class="safe" aria-label="가기 전에 확인할 것"><b>가기 전에 확인해</b>${safeUl(p[1] === '선상' ? '2023년 말' : '2022년 말')}</section>` : `<p class="note">${editable ? '' : PT_OFF.has(id) ? SAFE_OFF : SAFE_ST}${SAFE_FC} <a href="#/info">전체 안내</a></p>`}
+    <div id="sp-one" aria-live="polite"><p class="note">불러오는 중…</p></div></main>`;
   $('#back').onclick = () => goBack('#/sp');
   $('#star').onclick = () => {
     toggleStar(id, s);
@@ -730,7 +791,7 @@ async function viewSpot(rawId) {
       : '<div class="empty">이 날 날씨·바다 예보를 못 가져왔어. 연결을 확인해 줘.</div>'}
     <div class="sec-t">입질${i.fd ? ` · ${esc(i.fp.row[1])} 갯바위 기준 ${fmt(i.fp.dist, 0)}km` : ''}</div>
     ${i.fd ? `<div class="idx">${i.fd.sp.map(lvRow).join('')}</div>` : `<p class="note" style="padding-top:0">${esc(fishWhy(i))}</p>`}
-    <p class="src">${p ? `${PT_SRC} · ` : ''}날씨·바람·파고·수온: Open-Meteo.com 모델 값(CC BY 4.0, 1시간 단위로 받아 3시간마다 보여 줌) · 만조·간조·입질: 국립해양조사원(공공누리 1유형) · 물때: 서해 7물때식</p>`;
+    <p class="src">${p ? `${PT_SRC} · ` : ''}날씨·바람·파고·수온: ${SRC_OM}, 1시간 단위로 받아 3시간마다 보여 줌${i.ex.length ? ` · 만조·간조: ${i.model ? 'Open-Meteo 모델 조위에서 찾은 값' : SRC_TIDE}` : ''}${i.fd ? ` · 입질: ${SRC_FISH}` : ''} · 물때: 서해 7물때식</p>`;
   if (!editable) return;
   if ($('#ie-del')) $('#ie-del').onclick = () => {
     if (!confirm(id.startsWith('m:') ? `'${s.name}'와 적어 둔 정보를 지울까? 되돌릴 수 없어.` : '이 곳에 적어 둔 정보를 지울까? 기록은 그대로야.')) return;
@@ -809,7 +870,7 @@ async function viewTrip(id, shared = false) { // shared: 받은 기록(읽기 �
         ${sim ? `<div class="sec-t">비슷한 조건 내 기록</div><div class="mine">${simText(sim, t)}</div>` : ''}
         ${(t.rig || []).length ? `<div class="sec-t">채비</div><div class="rig">${t.rig.map(r => `<span>${esc(r)}</span>`).join('')}</div>` : ''}
         ${t.memo ? `<div class="sec-t">조행기</div><div class="memo">${esc(t.memo)}</div>` : ''}
-        <p class="src">날씨·바다: Open-Meteo.com (CC BY 4.0) · 물때: 음력 계산(서해 7물때식)${k || fc ? ` · ${[k && '만조·간조', fc && '입질 지수'].filter(Boolean).join('·')}: 국립해양조사원(공공누리 1유형)` : ''}</p>
+        <p class="src">날씨·바다: ${SRC_OM} · 물때: 음력 계산(서해 7물때식)${k ? ` · 만조·간조: ${SRC_TIDE}` : ''}${fc ? ` · 입질 지수: ${SRC_FISH}` : ''}</p>
       </main>`;
     $('#back').onclick = () => goBack(shared ? '#/rl' : `#/m/${t.date.slice(0, 7)}`);
     const r = $('#retry');
@@ -1053,7 +1114,7 @@ async function viewEdit(id, presetDate, pre, at, draft) { // pre: 타임라인 �
     for (const file of files) {
       try {
         const ex = Lib.readExif(await file.slice(0, 256 * 1024).arrayBuffer());
-        photos.push({ id: newId(), tripId: t.id, blob: await shrink(file), taken: ex.taken || null, lat: ex.lat ?? null, lon: ex.lon ?? null, isNew: true });
+        photos.push({ id: newId(), tripId: t.id, blob: await shrink(file), taken: ex.taken || null, isNew: true }); // 사진 좌표는 안 남김: 기록에서 위치를 지워도 사진 쪽에 남아 있던 것
         got.push(ex);
       } catch { toast(`${file.name}: 이 사진은 못 읽었어 (HEIC면 JPG로 바꿔 줘)`); }
     }
@@ -1282,7 +1343,8 @@ async function viewSettings() {
         <span style="font-size:13px;color:var(--muted)">${persisted ? '브라우저가 마음대로 지우지 않게 설정돼 있어.' : '공간이 부족하면 브라우저가 지울 수 있는 상태야.'}</span>
         ${persisted ? '' : '<div style="margin-top:8px"><button class="btn" id="persist">지우지 않게 요청</button></div>'}
       </div>
-      <p class="src">날씨·바다: Open-Meteo.com (CC BY 4.0, 비상업 무료) · 물때: 음력으로 계산한 서해 7물때식(음력 8·23일 조금) · 입질 예보(바다낚시지수)·만조·간조: 국립해양조사원(공공누리 1유형) · 지도: © OpenStreetMap contributors (ODbL), Leaflet(BSD-2)</p>
+      <div class="sec-t">안내</div>
+      <div style="padding:0 16px"><a class="btn" href="#/info">안전 · 개인정보 · 자료 출처</a></div>
     </main>`;
   $('#back').onclick = () => goBack('#/');
   app.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { Settings.set({ theme: b.dataset.th }); applyTheme(); app.querySelectorAll('[data-th]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
@@ -1308,7 +1370,7 @@ const blobToDataUrl = b => new Promise((res, rej) => { const r = new FileReader(
 async function exportBackup() {
   const trips = await DB.all('trips'), photos = await DB.all('photos'), shared = await DB.all('shared');
   const data = { app: 'fishing-diary', version: 1, exportedAt: new Date().toISOString(), rigs: Settings.get().rigs || [], spots: mySpots(), trips,
-    photos: await Promise.all(photos.map(async p => ({ ...p, blob: undefined, data: await blobToDataUrl(p.blob) }))),
+    photos: await Promise.all(photos.map(async p => ({ ...p, lat: undefined, lon: undefined, blob: undefined, data: await blobToDataUrl(p.blob) }))),
     shared: await Promise.all(shared.map(async s => ({ ...s, photos: await Promise.all((s.photos || []).map(blobToDataUrl)) }))) };
   const a = document.createElement('a');
   a.href = objUrl(new Blob([JSON.stringify(data)], { type: 'application/json' }));
@@ -1332,7 +1394,7 @@ async function importBackup(file) {
   const blob = async d => (await fetch(d)).blob(), taken = x => (typeof x === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(x) ? x : null);
   try { // 사진을 먼저 다 풀어 두고 한 번에 씀: 중간에 실패하면 아무것도 안 바뀜
     const sh = await Promise.all(shared.map(async s => ({ ...s, photos: await Promise.all(s.photos.map(blob)) })));
-    const ph = await Promise.all(photos.map(async p => ({ id: p.id, tripId: str(p.tripId), taken: taken(p.taken), lat: Number.isFinite(p.lat) ? p.lat : null, lon: Number.isFinite(p.lon) ? p.lon : null, blob: await blob(p.data) })));
+    const ph = await Promise.all(photos.map(async p => ({ id: p.id, tripId: str(p.tripId), taken: taken(p.taken), blob: await blob(p.data) })));
     await DB.tx(['shared', 'photos', 'trips'], st => { sh.forEach(s => st('shared').put(s)); ph.forEach(p => st('photos').put(p)); trips.forEach(t => st('trips').put(t)); });
   } catch (err) { return toast('불러오다 멈췄어. 바뀐 건 없어: ' + (err && err.message || err)); }
   if (rigs.length) Settings.set({ rigs: [...new Set([...(Settings.get().rigs || []), ...rigs])] });
@@ -1342,7 +1404,6 @@ async function importBackup(file) {
 
 // ── 공유: 파일로 주고받기(서버 없음). 받은 기록은 shared 저장소에 따로 둠 ──
 const iga = s => jo(s, '이', '가');
-const blurSalt = () => Settings.get().blurSalt || (Settings.set({ blurSalt: newId() }), Settings.get().blurSalt);
 async function viewShare(preId) {
   const trips = (await DB.all('trips')).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start));
   const sel = new Set(trips.some(t => t.id === preId) ? [preId] : []);
@@ -1364,7 +1425,7 @@ async function viewShare(preId) {
       <div class="sec-t">보내는 방법</div>
       <div class="opt">
         <label class="toggle"><input type="checkbox" id="o-blur" checked>위치 흐리게 보내기</label>
-        <p class="hint">1~2km 옮겨서 보내. 같은 자리는 늘 같은 곳으로 옮겨져서 여러 번 보내도 원래 자리가 안 드러나. 장소 이름·조행기는 적힌 그대로 가.</p>
+        <p class="hint">1~2km 옮겨서 보내. 처음 보낸 자리에서 300m 안은 늘 같은 곳으로 옮겨서, 같은 자리를 여러 번 보내도 잘 안 드러나. 폰을 바꾸거나 브라우저 데이터를 지우거나 넓게 다닌 기록을 많이 보내면 좁혀질 수 있어. 장소 이름·조행기·사진은 그대로 가니까 자리가 드러나는 말이 있는지 봐 줘.</p>
         <label class="toggle"><input type="checkbox" id="o-ph" checked>사진 넣기 (작게 줄여서)</label>
         <div class="name"><label for="o-name">보내는 이름</label><input class="in" id="o-name" maxlength="20" autocomplete="nickname" value="${esc(Settings.get().shareName || '')}" placeholder="친구가 알아볼 이름"></div>
       </div>` : '<div class="empty">보낼 기록이 아직 없어.</div>'}
@@ -1392,7 +1453,10 @@ async function viewShare(preId) {
     try {
       const name = $('#o-name').value.trim(), withPh = $('#o-ph').checked;
       Settings.set({ shareName: name });
-      const out = trips.filter(t => sel.has(t.id)).map(t => Lib.shareTrip(t, { salt: $('#o-blur').checked ? blurSalt() : null, photos: withPh }));
+      const spots = Settings.get().blurSpots || []; // 흐리기 기준 자리: 다음에 보낼 때도 같은 곳으로 옮기려고 이 폰에만 남김
+      const out = trips.filter(t => sel.has(t.id)).map(t => Lib.shareTrip(t, { spots: $('#o-blur').checked ? spots : null, photos: withPh }));
+      if ($('#o-blur').checked && out.some(t => t.lat != null && !t.blurred)) throw new Error('옛 lib.js와 섞여 위치를 못 흐림'); // 원래 좌표가 나가느니 안 만듦
+      Settings.set({ blurSpots: spots });
       const photos = [];
       for (const t of out) for (const pid of t.photoIds) {
         const p = await DB.get('photos', pid);
@@ -1402,7 +1466,7 @@ async function viewShare(preId) {
       const file = new File([JSON.stringify({ app: 'fishing-diary', kind: 'share', version: 1, from: name, sentAt: new Date().toISOString(), trips: out, photos })], fname, { type: 'application/json' });
       // 아이폰 사파리는 누른 직후에만 공유 창을 열어 줘서, 파일을 먼저 만들고 [보내기]를 따로 누르게 함
       made = { file, name: fname, size: file.size, canShare: !!(navigator.canShare && navigator.canShare({ files: [file] })) };
-    } catch (e) { console.error(e); toast('파일을 못 만들었어.'); }
+    } catch (e) { console.error(e); toast('파일을 못 만들었어. 앱을 닫았다가 다시 열어 봐.'); }
     dock();
   }
   dock();
@@ -1505,6 +1569,7 @@ const routes = [
   [/^#\/d\/(\d{4}-\d{2}-\d{2})$/, viewDay],
   [/^#\/e\/([\w-]+)$/, id => viewEdit(id)],
   [/^#\/s$/, viewSettings],
+  [/^#\/info$/, viewInfo],
   [/^#\/share(?:\/([\w-]+))?$/, viewShare],
   [/^#\/rl$/, viewReceived],
   [/^#\/r\/([\w-]+)$/, id => viewTrip(id, true)],

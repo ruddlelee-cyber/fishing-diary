@@ -278,6 +278,19 @@ main > .actions.again{margin:12px 0 0}
 .map .leaflet-control-attribution{font-size:11px}
 .toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--toast);color:#fff;font-size:15px;padding:10px 16px;border-radius:12px;z-index:20;max-width:calc(100% - 32px)}
 .src{font-size:12px;color:var(--muted);padding:24px 20px 0}
+.src a,.fc-f a{text-decoration:underline}
+/* 안내(12-15): 포인트 안전 안내 칸 · 안내 화면 */
+.safe{margin:12px 16px 0;background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.5}
+.safe b{color:var(--accent-ink);font-size:15px}
+.safe ul,.info-v ul{padding-left:18px}
+.safe ul{margin-top:4px}
+.safe li + li{margin-top:4px}
+.safe a{color:var(--accent-ink);font-weight:600;text-decoration:underline}
+.info-v h2{font-size:17px;font-weight:700;padding:24px 20px 8px}
+.info-v ul{margin:0 20px;font-size:15px;line-height:1.6}
+.info-v li + li{margin-top:8px}
+.info-v a{color:var(--tide-ink);font-weight:600;text-decoration:underline}
+.pt-n{padding:8px 0}
 @media (prefers-reduced-motion:no-preference){button{transition:background-color .12s ease-out}}
 /* 출조지 비교·고르기·시간대별 (시안3) */
 .spgo{margin:12px 0 0;padding:0 16px}
