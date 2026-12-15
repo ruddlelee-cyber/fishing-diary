@@ -287,7 +287,7 @@ const tones=[
       <div class="sea-pad">
       ${s?'<section id="diary-sea" aria-live="polite"><p class="sea-placeholder">물때와 날씨를 불러오는 중…</p></section>':`<section class="sea-start"><h2>어디로 출조할까?</h2><p>자주 가는 곳에 별표를 눌러 두면<br>이곳에서 물때와 날씨를 볼 수 있어.</p><a href="#/sp/add">출조지 찾기 ${icon('right')}</a></section>`}
       <section id="diary-log"></section>
-      <footer class="sea-foot"><a href="#/s">${icon('gear')}설정</a>${s?source:''}</footer></div></main>
+      <footer class="sea-foot"><a href="#/s">${icon('gear')}설정</a>${s?source():''}</footer></div></main>
       ${nav('home',date,s)}`;
     const log=$('#diary-log'),sea=$('#diary-sea');
     $('#diary-site').onclick=()=>list.length?chooseSite(date):location.hash='#/sp/add';
