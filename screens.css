@@ -1,0 +1,162 @@
+/* 상세·설정·공유. 화면 모서리와 읽기 시작점을 홈과 맞춘다. */
+#app>.bar:has(+.folio,+.place-week){
+ background:var(--base);color:var(--fg);min-height:calc(68px + env(safe-area-inset-top));padding-inline:13px
+}
+#app>.bar:has(+.folio,+.place-week) h1{font-size:19px;font-weight:400}
+#app>.bar:has(+.folio,+.place-week) .ib:not(.star-h){color:var(--fg);font-weight:400}
+#app>.bar:has(+.folio) .txt{color:var(--mint)}
+.folio{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.folio .ico,#app>.bar:has(+.folio,+.place-week) .ico{width:20px;height:20px;stroke-width:1.55}
+main.folio .sec-t{color:var(--fg);font-size:17px;font-weight:400;line-height:1.5;padding:30px var(--gutter) 10px}
+main.folio :is(.src,.note){padding-inline:var(--gutter);font-size:14px;line-height:1.7}
+.folio .src{font-size:13px}
+.folio :is(.card,.box,.empty,.opt,.memo,.chart,.idx,.hr,.pinfo,.mine:not(.pin)){
+ margin-inline:var(--gutter);padding-inline:0;background:none;border:0;border-radius:0
+}
+.folio .empty{text-align:left;line-height:1.8}
+.folio .btn,.sharing+.dock .btn{min-height:48px;height:auto;padding-block:10px;border-radius:14px;font-weight:400}
+.folio .btn:not(.pri,.danger){background:var(--surface);border-color:transparent}
+.folio .btn.pri,.sharing+.dock .pri{min-height:52px;font-weight:450}
+.folio .btn:active{filter:brightness(.91)}
+.folio .in{font-size:16px;min-height:48px}
+.folio .btn:focus-within{outline:2px solid var(--mint);outline-offset:2px}
+.day-head,.log-total{margin:12px var(--gutter) 0;display:flex;align-items:baseline;gap:6px;font-size:15px;color:var(--low)}
+.day-head strong,.log-total strong{font:300 44px/1.25 "Segoe UI Light","Segoe UI",sans-serif;letter-spacing:-.04em;color:var(--fg);margin-left:8px}
+.day-head{margin-bottom:10px}
+.day-head span{margin-right:auto;font-size:17px;color:var(--fg)}
+
+/* 기록에서 직접 적은 내용이 먼저, 자동으로 가져온 조건과 설명은 그다음. */
+.trip-detail .head{padding-inline:var(--gutter)}
+.trip-detail .head h2{font-size:25px;letter-spacing:-.04em;line-height:1.4}
+.trip-detail .head p{margin-top:8px}
+.trip-detail .btn.nmap-btn{margin-top:4px;background:none;border:0;padding:0;min-height:44px;color:var(--mint);font-size:14px}
+.trip-detail .again{padding-inline:var(--gutter);margin:12px 0 24px}
+.trip-detail .again .btn{padding-inline:8px;font-size:15px}
+.log-total{border-top:1px solid var(--edge);margin-top:18px;padding:18px 0 8px}
+.log-total strong{color:var(--accent-ink)}
+.trip-detail .row{padding:14px 0;gap:16px}
+.trip-detail .row .fn{font-size:17px;font-weight:400}
+.trip-detail .row .t:empty{display:none}
+.trip-detail .rig{padding-inline:var(--gutter);gap:10px 14px}
+.trip-detail .rig span{background:none;padding:0;border:none;font-size:15px;color:var(--mint)}
+.trip-detail .memo{line-height:1.8;padding:0}
+.trip-detail .cond{padding:0 var(--gutter);column-gap:10px;row-gap:4px}
+main.trip-detail .cond .tile{background:none;border:0;border-radius:0;border-top:1px solid var(--edge);padding:13px 0}
+.trip-detail .tile b{font-size:18px;line-height:1.4}
+.trip-detail .tile span{font-size:14px;white-space:normal;margin-top:3px}
+.trip-detail .note{padding-top:12px}
+.trip-detail .tile:nth-child(2) b,.trip-detail .tile:nth-child(3) b{color:var(--mint)}
+.trip-detail .from{margin:0 var(--gutter) 10px;padding:14px 0;background:none;border:0}
+.trip-detail .from b{font-weight:400}
+.trip-detail .mine{padding-block:0;line-height:1.7}
+.folio .idx{gap:10px}
+.folio .chart{margin-inline:calc(var(--gutter) - 8px);padding:0}
+
+/* 출조지 상세의 주간 선택기와 물때표 */
+.sea-week.place-week{margin:0;padding:0 clamp(0px,calc((100% - 308px)/2),18px) 8px}
+.place-week .day{padding:0;border:0;color:var(--fg);line-height:1.35;gap:5px}
+.place-week .day[aria-pressed=true]{color:var(--mint)}
+.place-tide{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:20px var(--gutter) 10px}
+.place-tide small{display:block;font-size:14px;color:var(--low)}
+.place-tide strong{display:block;font-size:27px;font-weight:400;letter-spacing:-.04em}
+.place-tide>div+div{font-size:16px;line-height:1.85}
+.place-tide span{color:var(--low);font-size:14px;margin-right:6px}
+#sp-one>.actions,.spadd>.actions{padding-inline:var(--gutter);margin:16px 0}
+#sp-one>.place-actions .btn{padding-inline:6px}
+#sp-one>.spot-move{margin-block:2px}
+#sp-one>.spot-move .btn{justify-content:flex-start;color:var(--mint);background:none;padding:0;border:0;font-size:15px}
+.place-detail .hr{margin-top:20px;overflow-x:auto}
+#sp-one .actions .btn,.spadd .actions .btn{min-height:52px}
+#kf label[for=key]{font-weight:400!important;color:var(--low)}
+.place-detail .hr th,.place-detail .hr td{padding-block:12px}
+.place-detail .hr tr>:first-child{padding-left:0}
+.place-detail .hr tr>:last-child{padding-right:0}
+.place-detail .hr .mk td{padding:6px 10px;font-size:13px;color:var(--mint)}
+.place-detail .pinfo{margin-top:30px;border-top:1px solid var(--edge)}
+.place-detail .pinfo .row{font-size:15px;padding-block:14px}
+.place-detail .recs{margin:26px var(--gutter) 0;padding:18px 0;background:none;border-top:1px solid var(--edge);border-radius:0;color:var(--fg);font-size:15px}
+.folio.spadd .fav-r{font-size:14px;color:var(--mint);padding:18px var(--gutter) 4px;font-weight:400}
+.folio.spadd>.pick-actions{margin:4px 0 10px}
+.pick-actions .btn{border:0;padding-inline:5px;font-size:15px}
+.spadd .pick-actions .btn:not(.pri)[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--mint);background:var(--hint);color:var(--mint)}
+.spadd .pick-actions #pk-map:not([aria-expanded=true]){background:var(--surface);color:var(--fg)}
+.spadd #pk-map .ico{color:var(--mint)}
+.spadd #fav-n{margin-left:auto;font-size:14px;color:var(--low)}
+.spadd #pk-box .addrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto}
+.spadd #pk-box .in{min-width:0}
+.spadd #pk-box select{max-width:100px}
+.spadd #pk-box .btn{min-height:48px;padding-inline:12px}
+.spadd #pk-box .hint{line-height:1.65}
+.spadd #pk-box{padding-inline:var(--gutter)!important}
+@media(max-width:360px){
+ .spadd #pk-box .addrow{grid-template-columns:auto minmax(0,1fr)}
+ .spadd #pk-add{grid-column:1/-1}
+}
+.spadd .pk{padding:15px 0;gap:14px}
+.spadd .pk .i{min-height:44px}
+.spadd .pk .i b{font-size:17px;margin-bottom:5px;white-space:normal}
+.spadd .pk .i span{font-size:14px;line-height:1.6;white-space:normal}
+.spadd #pk-map{color:var(--mint);font-size:15px;background:var(--hint)}
+.spadd .tabs,.spadd .kinds{padding-inline:var(--gutter);gap:14px}
+.spadd .tab{border:0;border-radius:0;border-bottom:2px solid transparent;padding-inline:4px;color:var(--low);background:none;font-size:16px}
+.spadd .tab[aria-pressed=true]{border-color:var(--mint);color:var(--mint)}
+.spadd .kinds{gap:6px}
+.spadd .kind{flex:1;padding-inline:6px;white-space:nowrap;border:0;border-radius:12px}
+.spadd .kind:not([aria-pressed=true]){background:none}
+.spadd .search{padding-inline:var(--gutter)}
+
+/* 설정은 화면과 색을 바로 조정하고 나머지는 필요한 항목만 펼친다. */
+.display-settings{padding:10px var(--gutter) 18px}
+.display-settings h2{font-size:17px;font-weight:400;margin-bottom:16px}
+.preferences .kinds.th{background:var(--panel);padding:4px!important;border-radius:16px;gap:4px}
+.preferences .kind{flex:1;border:none;border-radius:12px;font-size:15px}
+.preferences .display-settings .note{padding:12px 0 0}
+.preferences .display-settings .actions{margin:10px 0 0}
+.preferences .btn[data-diary-colors]{justify-content:flex-start;gap:12px;padding-inline:0;background:none;border:0}
+[data-diary-colors] .ico:last-child{margin-left:auto;color:var(--low);width:16px}
+.swatches{display:flex;padding-left:4px}
+.swatches i{width:19px;height:19px;border:1px solid var(--line-2);border-radius:50%;background:var(--base);margin-left:-4px}
+.swatches i+i{background:var(--solid)}
+.swatches i:last-child{background:var(--mint)}
+.preferences summary{display:flex;align-items:center;min-height:66px;gap:10px;font-size:16px;list-style:none;border-top:1px solid var(--edge);margin:0 var(--gutter);cursor:pointer}
+.preferences summary::-webkit-details-marker{display:none}
+.preferences summary small{color:var(--low);font-size:13px}
+.preferences summary .ico{margin-left:auto;color:var(--low);width:16px}
+.preferences details[open]{padding-bottom:24px}
+.preferences details[open] summary{color:var(--mint)}
+.preferences details[open] summary .ico{transform:rotate(90deg)}
+.preferences details>div:not(.card),.preferences form{padding-inline:var(--gutter)!important}
+.preferences details>.card{padding:0!important}
+.preferences details>div>.btn{flex:1;min-width:125px;padding-inline:10px}
+.preferences .src{margin-top:24px}
+.sharing .opt{margin-bottom:32px}
+.sharing .opt .hint{font-size:14px;line-height:1.7}
+.sharing .trip:has(:checked) .pl{color:var(--mint)}
+.sharing+.dock{padding-inline:var(--gutter);background:var(--base)}
+.sharing+.dock p{font-size:14px;white-space:normal;overflow-wrap:anywhere}
+.sharing+.dock .addrow .btn{min-width:0}
+.folio .chips{gap:6px 12px}
+.folio .chips .chip{border:0;background:none;padding:0;font-size:14px;white-space:normal;overflow-wrap:anywhere}
+.inbox-map{padding:6px var(--gutter) 0}
+.inbox-map .btn{width:100%;color:var(--mint)}
+.inbox .rl-h>span{min-width:0;font-size:18px}
+.inbox .rl-h small{display:block;margin-top:6px}
+.inbox .rl-h .btn{flex:none;font-weight:400;padding-inline:6px;background:none;border:0}
+.timeline .box h3{font-size:18px;font-weight:400}
+.timeline .box p{margin:12px 0 22px;font-size:15px;line-height:1.8}
+.timeline .box .btn{width:100%}
+@media(max-width:360px){
+ #app>.bar:has(+.folio){gap:2px;padding-inline:6px}
+ #app>.bar:has(+.folio) h1{font-size:17px}
+ .trip-detail .tile b{font-size:16px}
+ #app>.bar:has(+.trip-detail) .txt{padding-inline:6px}
+ .hr th,.hr td{padding-inline:3px;font-size:13px}
+ #sp-one .actions .btn,.spadd .actions .btn{padding-inline:8px;font-size:15px}
+ .spadd .addrow .btn{padding-inline:10px}
+ .place-tide{gap:10px}
+ .place-tide strong{font-size:23px}
+ .place-tide>div+div{font-size:15px}
+ .spadd .kind{padding-inline:2px}
+ .trip-detail .again .btn{white-space:normal}
+}
+

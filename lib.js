@@ -163,7 +163,7 @@
     const near = (a, b) => Math.min(Math.abs(a - b), 15 - Math.abs(a - b)) <= 1;
     const list = all.filter(t => { if (t.id === trip.id || !near(mulIndex(t.date), k)) return false; const v = sstOf(t); return v != null && Math.abs(v - base) <= 1; });
     const bySpecies = {};
-    for (const t of list) for (const sp of new Set((t.catches || []).map(c => c.species).filter(Boolean))) bySpecies[sp] = (bySpecies[sp] || 0) + 1;
+    for (const t of list) if (!t.skunk) for (const sp of new Set((t.catches || []).map(c => c.species).filter(Boolean))) bySpecies[sp] = (bySpecies[sp] || 0) + 1;
     return { count: list.length, bySpecies };
   }
 
@@ -408,12 +408,22 @@
   // 내 출조지(설정·백업으로 오가는 값) 모양 확인. 내가 찍은 포인트는 구분·수심·바닥·좋은 물때·메모를 더 가질 수 있음(사용자 "A", 12-12)
   const SPOT_TX = { kind: 20, depth: 40, bottom: 40, tide: 40, memo: 300 };
   // 월 합계(사용자 "하루에 여러 포인트 다닐땐 어떻게 남김?", ⑥-K): 출조·꽝은 날 수(그날 다 합쳐 0마리면 꽝), 포인트는 장소 이름이 다른 곳 수(이름 없는 기록은 안 셈)
-  const monthSum = trips => {
-    const n = t => (t.skunk ? 0 : (t.catches || []).length), day = {};
+  const monthSum = (trips, sp) => { // sp: 그 어종만 셈(skunkDays = 그 어종을 못 잡은 날)
+    const n = t => (t.skunk ? 0 : (t.catches || []).filter(c => !sp || c.species === sp).length), day = {};
     for (const t of trips) day[t.date] = (day[t.date] || 0) + n(t);
     return { days: Object.keys(day).length, places: new Set(trips.map(t => t.place).filter(Boolean)).size,
       fish: trips.reduce((a, t) => a + n(t), 0), skunkDays: Object.values(day).filter(v => !v).length };
   };
+  // 돌아보기: 장소 이름마다 월 합계와 같은 셈, 조과 → 출조일 많은 순. monthsTo: 그 달까지 n달
+  const placeSums = (trips, sp) => {
+    const by = new Map();
+    for (const t of trips) by.set(t.place || '', [...(by.get(t.place || '') || []), t]);
+    return [...by].map(([name, ts]) => ({ name, trips: ts, ...monthSum(ts, sp) })).sort((a, b) => b.fish - a.fish || b.days - a.days);
+  };
+  const monthsTo = (ym, n) => Array.from({ length: n }, (_, i) => {
+    const m = +ym.slice(0, 4) * 12 + +ym.slice(5) - n + i;
+    return `${Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, '0')}`;
+  });
   const cleanSpot = s => {
     if (!(s && typeof s === 'object' && typeof s.id === 'string' && s.id && typeof s.name === 'string' && s.name.trim()
       && Number.isFinite(s.lat) && Number.isFinite(s.lon) && Math.abs(s.lat) <= 90 && Math.abs(s.lon) <= 180)) return null;
@@ -541,6 +551,6 @@
   // </stations>
 
   const Lib = { lunarDay, mulIndex, mulddae, dayNum, dateOf, readExif, exifTime, windDir, wxText, tideExtremes, hhmm, toHour, fishSpan, summarize, similarTrips, distKm, timelineVisits, tripCandidates, okId, cleanTrip, blurPoint, shareTrip, readShare, backupShared,
-    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, cleanSpot, tideWindows, monthSum };
+    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, cleanSpot, tideWindows, monthSum, placeSums, monthsTo };
   if (typeof module !== 'undefined') module.exports = Lib; else root.Lib = Lib;
 })(this);

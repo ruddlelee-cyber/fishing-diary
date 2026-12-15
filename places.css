@@ -1,0 +1,52 @@
+/* 지도와 좌표 수정에 같은 하단 패널을 쓴다. 지명·저작자 표시는 가리지 않는다. */
+.mapview{font-variant-numeric:tabular-nums}
+.mapview .mapwrap{min-height:180px}
+.map-dock,.look-move{flex:none;padding:14px var(--gutter) max(16px,env(safe-area-inset-bottom));background:var(--base);border-top:1px solid var(--edge)}
+.map-total,.map-total>div{display:flex;align-items:baseline;gap:6px;color:var(--low);font-size:14px}
+.map-total{align-items:center;justify-content:space-between;min-height:44px;margin-bottom:14px}
+.map-total strong{font:300 38px/1.12 "Segoe UI Light","Segoe UI",sans-serif;letter-spacing:-.04em;color:var(--fg);margin-left:6px}
+.map-total small{font-size:13px;text-align:right;line-height:1.6}
+.map-tg{display:flex;gap:4px;background:var(--panel);border-radius:16px;padding:4px}
+.map-tg .tg{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;font-size:14px;border-radius:12px;gap:6px;color:var(--low)}
+.map-tg .tg[aria-pressed=true]{background:var(--hint);color:var(--mint);font-weight:400}
+.map-tg .tg[aria-pressed=true]:before{content:"";width:9px;height:5px;border:solid currentColor;border-width:0 0 1.5px 1.5px;transform:translateY(-1px) rotate(-45deg)}
+.map-tg .tg:only-child{justify-content:space-between;padding:0 14px}
+.map-tg .tg:only-child:before{display:none}
+.map-tg .tg:only-child:after{content:"표시 안 함";font-size:13px}
+.map-tg .tg:only-child[aria-pressed=true]:after{content:"✓ 표시 중"}
+.map-dock .map-lg{align-items:center;justify-content:center;gap:5px 14px;padding:14px 0 0;border:0}
+.map-lg #lg-p{gap:5px}
+.map-dock .mark{width:8px;height:8px}
+.trip-map .pin.pin-sp:before{border:1.5px solid var(--solid);background:var(--base);width:30px;height:30px;border-radius:50%}
+.pin-sp i{position:relative;height:15px;border-left:1.5px solid var(--solid);width:9px}
+.pin-sp i:after{content:"";position:absolute;left:0;border-left:10px solid var(--solid);border-block:4px solid transparent}
+.trip-map .pin:focus:before{box-shadow:0 0 0 3px var(--base),0 0 0 5px var(--mint)}
+[data-theme="dark"] .mapview .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.62) brightness(.89) contrast(.88)}
+.mapview .pop b{font-size:19px;font-weight:400}
+.mapview .pop a:has(em){gap:12px;color:var(--fg);font-size:14px}
+.mapview .pop em{font-style:normal;text-align:right;color:var(--accent-ink);margin-left:auto}
+.look-move{padding-top:20px;max-height:max(260px,50dvh);overflow-y:auto}
+.look-move b{display:block;font-weight:400;font-size:21px;letter-spacing:-.04em;overflow-wrap:anywhere}
+#mv-tx{color:var(--low);margin:6px 0 14px;font-size:15px}
+.look-move:has(#mv-ok:enabled) #mv-tx{color:var(--mint)}
+.look-move .toggle{display:flex;align-items:center;gap:10px;padding:0;margin:0 0 14px;min-height:46px;font-size:15px}
+.look-move input{width:21px;height:21px;accent-color:var(--solid)}
+#mv-ok{width:100%;min-height:54px;border-radius:16px}
+#mv-ok:disabled{opacity:1;background:var(--surface);border-color:transparent;color:var(--low)}
+@media(max-width:400px){
+ .map-dock .map-lg{column-gap:10px}
+ .map-dock:has(#fr) .map-tg{margin-inline:-8px}
+ .map-tg:has(#fr) .tg{gap:4px;font-size:13px}
+}
+@media(max-width:370px){
+ .map-dock .map-lg:has(#lg-fr){min-height:58px;align-content:center}
+ .map-dock .map-lg{column-gap:8px}
+ .map-total small{font-size:12px}
+}
+@media(max-height:620px){
+ .map-dock,.look-move{padding-block:8px max(8px,env(safe-area-inset-bottom))}
+ .map-total,.look-move .toggle{margin-bottom:6px}
+ .map-total strong{font-size:28px}
+ .map-dock .map-lg{padding-top:6px}
+ .mapview>.bar{min-height:calc(50px + env(safe-area-inset-top))}
+}

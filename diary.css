@@ -1,0 +1,134 @@
+:root {
+  --base:var(--bg); --panel:var(--card); --fg:var(--ink); --low:var(--muted); --edge:var(--line);
+  --mint:var(--tide-ink); --solid:var(--accent); --hint:var(--tide-soft); --surface:var(--press);
+  --gutter:clamp(18px,6.15vw,24px);
+}
+:root[data-theme="dark"] {
+  --bg:var(--night,#0b191f); --sea:var(--bg); --ink:#edf5f4; --muted:#aabbc3;
+  --accent:var(--action,#ffac73); --on-accent:#10161b; --accent-ink:var(--accent);
+  --accent-soft:color-mix(in srgb,var(--bg),var(--accent) 14%); --accent-line:color-mix(in srgb,var(--bg),var(--accent) 50%);
+  --accent-press:color-mix(in srgb,var(--accent),black 12%);
+  --card:color-mix(in srgb,var(--bg),var(--ink) 6%); --press:color-mix(in srgb,var(--bg),var(--ink) 10%);
+  --line:color-mix(in srgb,var(--bg),var(--ink) 13%); --line-2:color-mix(in srgb,var(--bg),var(--ink) 23%);
+  --tide:var(--signal,#8bdac9); --tide-ink:var(--tide); --sel:var(--tide);
+  --tide-soft:color-mix(in srgb,var(--bg),var(--tide) 18%); --tide-fill:var(--tide-soft);
+  --tide-line:color-mix(in srgb,var(--bg),var(--tide) 35%); --thumb:var(--press); --bar-off:var(--line-2);
+}
+body {font-family:"Segoe UI","Noto Sans KR",-apple-system,"Apple SD Gothic Neo",sans-serif; font-weight:350;letter-spacing:-.02em}
+button,input,textarea,select{letter-spacing:inherit}
+.bar h1,.btn.pri{font-weight:450}
+.sea-screen,.sea-nav,.diary-sheet{font-variant-numeric:tabular-nums;line-height:1.5}
+.sea-screen .ico,.sea-nav .ico,.diary-sheet .ico{width:20px;height:20px;stroke-width:1.55}
+.sea-screen small,.diary-sheet small{font-size:14px;color:var(--low)}
+.sea-screen button,.sea-nav a,.sea-nav button,.diary-sheet button,.diary-sheet a{min-height:44px}
+.sea-screen .bar{background:var(--base);color:var(--fg);min-height:calc(70px + env(safe-area-inset-top));padding-inline:13px}
+.sea-screen .bar .ib{color:var(--fg)}
+.sea-screen .bar h1{font-size:19px;font-weight:400}
+.sea-pad{padding-inline:var(--gutter)}
+.sea-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,480px);z-index:6;background:var(--base);border-top:1px solid var(--edge);display:flex;align-items:center;justify-content:space-between;padding:10px var(--gutter) max(14px,env(safe-area-inset-bottom))}
+.sea-nav a,.sea-nav button{display:flex;align-items:center;justify-content:center;gap:3px;color:var(--low);min-width:44px;flex-direction:column;font-size:13px}
+.sea-nav [aria-current]{color:var(--mint)}
+.sea-nav a.sea-write,.sea-nav button{flex-direction:row;font-size:16px;color:var(--fg);background:var(--surface);height:48px;gap:6px;border-radius:15px;padding:0 18px}
+.sea-nav .sea-write .ico,.sea-nav button .ico{color:var(--solid)}
+.sea-head{padding:calc(max(12px,env(safe-area-inset-top)) + 6px) 13px 18px var(--gutter);position:relative;isolation:isolate;background:radial-gradient(ellipse at 90% 25%,var(--hint),transparent 65%)}
+.sea-coast{position:absolute;top:0;right:0;width:92%;height:100%;pointer-events:none;fill:none;stroke:var(--mint);stroke-width:.65;opacity:.18;z-index:-1;mask-image:linear-gradient(270deg,#000,transparent 58%)}
+.sea-title,#diary-site,#diary-date,.sea-tide>div:first-child,.sea-bite,.sea-loglink,.sea-fast,.sea-foot,.sea-place>div:first-child,#diary-order,.sea-no,.diary-sheet header,.diary-sheet>a,.diary-sheet>button,.tone-box section>div,.tone-bottom,.sea-undo{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#diary-site{max-width:calc(100% - 62px);font-weight:400;letter-spacing:-.04em;font-size:22px;text-align:left}
+#diary-site span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#diary-site .ico{width:17px}
+#diary-date{font-size:14px;color:var(--low);margin:8px 0 6px}
+.sea-head #diary-date{margin:-5px 0 0}
+#diary-date .ico{width:16px}
+.sea-head [data-diary-colors]{width:44px;display:grid;place-items:center}
+.three-dots{width:30px;height:26px;position:relative}
+.three-dots:before,.three-dots:after{content:"";position:absolute;top:10px;left:0;width:16px;height:16px;background:var(--mint);border-radius:50%;box-shadow:0 0 0 1px var(--base),7px -9px var(--fg)}
+.three-dots:after{left:14px;background:var(--solid);box-shadow:0 0 0 1px var(--base)}
+.sea-flag{position:absolute;right:19%;bottom:17px;display:grid;justify-items:center;gap:6px;width:48px;font-size:12px;color:var(--low)}
+.sea-flag:before{content:"";height:26px;width:2px;background:var(--solid);margin-left:-9px}
+.sea-flag:after{content:"";position:absolute;left:20px;top:0;border-left:16px solid var(--solid);border-block:6px solid transparent}
+.sea-tide{display:block;margin-top:7px}
+.sea-tide>div:first-child{align-items:flex-end}
+.sea-tide strong{display:block;font-family:"Segoe UI Light","Segoe UI",-apple-system,sans-serif;line-height:1.15;font-size:55px;font-weight:300;letter-spacing:-.045em}
+.sea-tide>div:first-child>span,.sea-bite span,.sea-foot a,.sea-all,.sea-start a,#diary-order button{display:inline-flex;align-items:center;gap:5px}
+.sea-tide>div:first-child>span{color:var(--mint);font-size:15px;margin-bottom:8px}
+.sea-tide>div:first-child .ico,.sea-bite .ico,.sea-loglink .ico,.sea-place .ico,.sea-foot .ico,#diary-order .ico,.sea-no .ico{width:16px;color:var(--low)}
+.sea-graph{display:block;width:100%;margin:13px 0 24px}
+.sea-values{display:grid;grid-template-columns:1.13fr 1fr .8fr;margin-top:24px;font-size:22px;letter-spacing:-.03em}
+.sea-values small:first-child{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.sea-values small:last-child{margin-left:4px}
+.sea-values .ico{width:17px}
+.sea-bite{margin-top:13px;min-height:60px;font-size:14px;color:var(--low)}
+.sea-screen em{font-style:normal;color:var(--mint)}
+#diary-log{border-top:1px solid var(--edge);margin-top:6px;padding-top:24px}
+.sea-loglink{min-height:70px;margin-bottom:20px}
+.sea-loglink>div{min-width:0;overflow-wrap:anywhere}
+.sea-loglink strong{display:block;font-weight:400;font-size:19px;margin-top:5px}
+.sea-fast{gap:12px}
+#diary-log .btn{background:var(--panel);border:1px solid var(--edge);font-size:16px;font-weight:400;border-radius:15px;padding:0 16px;min-height:52px;flex:none;gap:6px}
+#diary-log .pri{background:var(--solid);color:var(--on-accent);flex:1;min-width:0;border:none}
+#diary-log .btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sea-fast .ico{width:17px}
+.sea-undo{position:fixed;z-index:8;bottom:calc(88px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(92%,394px);padding:5px 16px;background:var(--fg);color:var(--base);border-radius:15px;box-shadow:0 7px 22px #0003;font-size:15px}
+.sea-undo button{flex:none;font-weight:500}
+.sea-undo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sea-foot{align-items:flex-start;margin-top:26px;font-size:14px;color:var(--low)}
+.sea-foot a{min-height:44px;flex:none}
+.sea-all,.sea-retry{color:var(--mint);min-height:44px;margin-bottom:8px;font-size:14px}
+.sea-source{font-size:13px;color:var(--low);max-width:100%;line-height:1.8;margin:15px 0 0}
+.sea-foot .sea-source{margin:0}
+.sea-source summary{cursor:pointer;line-height:44px;font-size:14px}
+.sea-foot summary{text-align:right}
+.sea-start{padding:44px 0 38px}
+.sea-start h2{font-weight:400;font-size:24px}
+.sea-start p,.sea-placeholder,.sea-no{margin:15px 0;color:var(--low);line-height:1.8}
+.sea-start a,.sea-no{color:var(--mint);min-height:48px}
+.sea-week,.sea-metrics{display:flex;align-items:center}
+.sea-week{margin:0 -6px}
+.sea-week button{flex:1;min-width:0;display:grid;place-items:center;align-content:center;gap:4px;min-height:66px;border-radius:32px;font-size:17px}
+.sea-week span{font-size:13px;color:var(--low)}
+.sea-week [aria-pressed=true]{background:var(--hint);color:var(--mint)}
+.sea-week [aria-pressed=true] span{color:inherit}
+.sea-metrics{background:var(--card);border:1px solid var(--edge);border-radius:15px;padding:4px;margin:30px 0 20px}
+.sea-metrics button{flex:1;border-radius:12px;font-size:15px;color:var(--low)}
+.sea-key{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:44px;color:var(--low);font-size:14px}
+.sea-key span{color:var(--mint);text-decoration:underline;text-underline-offset:3px}
+
+.sea-metrics [aria-pressed=true]{background:var(--line);color:var(--fg);font-weight:400}
+#diary-order{color:var(--low);font-size:14px}
+#diary-order select{background:var(--base);border:0;color:var(--fg);min-height:44px;max-width:44%}
+.sea-place{display:block;padding:26px 0;font-size:18px}
+.sea-place>div>span:first-child{overflow-wrap:anywhere;min-width:0}
+.sea-place>div>span+span{display:flex;align-items:baseline;font-size:28px;flex:none;gap:5px;letter-spacing:-.04em}
+.sea-place>div>span.word{font-size:16px;letter-spacing:-.015em}
+.sea-place .ico{align-self:center}
+.sea-place.leading>div>span+span{color:var(--mint)}
+.sea-track{height:3px;border-radius:5px;background:var(--line);margin-top:12px}
+.sea-track i{display:block;background:color-mix(in srgb,var(--base),var(--mint) 56%);height:100%;border-radius:5px}
+.leading .sea-track i{background:var(--mint)}
+.diary-sheet{background:var(--base);color:var(--fg);padding:14px 23px max(22px,env(safe-area-inset-bottom));position:fixed;inset:auto 0 0;margin:0 auto;max-height:85dvh;overflow:auto;width:min(100%,480px);max-width:100%;border:1px solid var(--line);border-radius:26px 26px 0 0}
+.diary-sheet::backdrop{background:#03071066}
+.diary-sheet header{margin-bottom:14px}
+.diary-sheet h2{font-size:20px;font-weight:400}
+.diary-sheet header button{display:grid;place-items:center;width:44px}
+.diary-sheet>button,.diary-sheet>a{width:100%;min-height:56px;border-bottom:1px solid var(--edge);text-align:left}
+.diary-sheet .sea-week{margin-bottom:16px}
+.sea-species{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:15px}
+.sea-species button{border-radius:12px;background:var(--surface);min-height:48px;padding:5px;overflow-wrap:anywhere}
+.tone-box section{margin-top:17px;font-size:15px}
+.tone-box output,.tone-box p{color:var(--low);font-size:14px}
+.tone-list{margin:6px -7px 0}
+.tone-list button{flex:1;display:grid;place-items:center}
+.tone-list span{display:grid;place-items:center;width:31px;height:31px;border-radius:50%;box-shadow:inset 0 0 0 1px #ffffff45}
+.tone-list .ico{visibility:hidden;color:#142027;stroke-width:2.4;width:17px}
+.tone-list [aria-pressed=true] .ico{visibility:visible}
+.tone-list [data-g="0"] .ico{color:white}
+.tone-list [aria-pressed=true] span{outline:1.5px solid white;outline-offset:3px}
+.tone-bottom{margin-top:24px}
+.tone-bottom .pri{flex:1}
+@media(max-width:370px){.sea-values{font-size:20px}.sea-fast{gap:8px}#diary-log .btn{padding-inline:10px;font-size:15px}.sea-title #diary-site{font-size:20px}.sea-tide strong{font-size:49px}.diary-sheet{padding-inline:16px}.tone-box .tone-list{gap:0}}
+
+#diary-log>.btn{display:flex;width:100%}
+.sea-screen .sea-place em{white-space:nowrap}
+.sea-screen .sea-loglink strong{line-height:1.45}
+.sea-title #diary-site:focus-visible,.diary-sheet button:focus-visible,.sea-screen a:focus-visible{outline:2px solid var(--mint)}
+@media(max-width:340px){.sea-week{margin-inline:-12px}.sea-week button{font-size:16px}}

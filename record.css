@@ -1,0 +1,105 @@
+/* 기록 화면 전용. 테마와 화면 색상은 공통 설정을 따른다. */
+.bar:has(#save-top){background:var(--bg);color:var(--ink);min-height:calc(64px + env(safe-area-inset-top));padding-inline:12px}
+.bar:has(#save-top) .ib{width:52px;color:var(--ink)}
+.bar:has(#save-top) #save-top{background:none;color:var(--tide-ink);font-size:15px;padding:0;margin:0}
+main.record-page{padding-bottom:calc(100px + env(safe-area-inset-bottom));font-variant-numeric:tabular-nums}
+form.record{padding:0 24px;letter-spacing:-.035em}
+.record button,.record-dialog button,.record summary{touch-action:manipulation;min-height:44px;cursor:pointer}
+.record button:active,.record-dialog button:active{filter:brightness(.88)}
+.record button:focus-visible,.record summary:focus-visible,.record-dialog button:focus-visible{outline:2px solid var(--tide-ink);outline-offset:2px}
+.record .ico,.record-dialog .ico{width:19px;height:19px;stroke-width:1.7}
+.record-where,.record-heading,.record-row,.record-total,.record-total>div,.record-one,.record-hd,#record-zero,.record-group summary{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.record-where{min-height:62px;justify-content:center;gap:14px;margin:4px 0 13px}
+.record-where:before{content:"";height:14px;width:1px;background:var(--line);order:1}
+.record-where .record-row{justify-content:center;color:var(--muted);font-size:14px;font-weight:350;gap:6px}
+.record-where .record-row:first-child{flex-shrink:0}
+.record-where .record-row:last-child{order:2;min-width:0;overflow-wrap:anywhere}
+.record-where .ico{width:15px}
+.record-heading,#record-zero{min-height:56px}
+.record-heading h3,#record-zero,.record-info{font-size:15px;color:var(--muted);font-weight:400}
+.record-heading em{margin-left:10px;color:var(--tide-ink);font-weight:400;font-style:normal}
+#add-catch{display:flex;align-items:center;gap:6px;font-size:15px}
+#add-catch .ico,.record-grid .ico{color:var(--tide-ink)}
+.record-group{padding:15px 0 10px}
+.record-group+.record-group{border-top:1px solid var(--line);margin-top:4px;padding-top:24px}
+.record-total{min-height:58px}
+.record-total>b{font-weight:400;font-size:23px;overflow-wrap:anywhere;min-width:0}
+.record-total>div{flex:none;gap:14px}
+.record-total button{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;background:var(--surface,var(--press))}
+.record-total .ico{width:23px;height:23px}
+.record-total [data-more]{color:var(--tide-ink);background:var(--hint,var(--tide-soft))}
+.record-total span{min-width:64px;text-align:center;font-size:15px;color:var(--muted)}
+.record-total strong{font-size:27px;color:var(--ink);margin-right:5px;font-weight:400}
+.record-group .record-one{min-height:50px;width:100%;font-size:16px;text-align:left}
+.record-one:first-of-type{margin-top:10px}
+.record-one time{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.record-one small{font-size:14px;color:var(--muted)}
+.record-one span{margin-left:auto;text-align:right;overflow-wrap:anywhere}
+.record-group summary{font-size:15px;min-height:48px;color:var(--muted);list-style:none}
+.record-group summary::-webkit-details-marker{display:none}
+.record-group details[open] summary .ico{transform:rotate(180deg)}
+.record-one .ico,.record-group summary .ico,.record-row>.ico{color:var(--muted);width:16px}
+.record-extras{margin-top:15px;border-top:1px solid var(--line);padding:16px 0 6px}
+.record-extras button{width:100%;min-height:60px}
+.record-extras span,.record-extras small{display:flex;align-items:center;gap:10px}
+.record-extras span{flex:none}
+.record-extras .ico{color:var(--muted)}
+.record-extras small{margin-left:auto;color:var(--muted);font-size:15px;overflow:hidden;white-space:nowrap;display:block;text-overflow:ellipsis}
+.record-extras img{width:50px;height:42px;border-radius:7px;object-fit:cover;vertical-align:middle;margin-right:8px}
+.record-save{position:fixed;left:0;right:0;bottom:0;max-width:480px;margin:auto;padding:10px 24px calc(14px + env(safe-area-inset-bottom));background:var(--bg);z-index:6}
+.record-save .btn.pri{display:flex;width:100%;min-height:50px;border-radius:15px;color:var(--on-accent)}
+.record #catch-f>h3{font-size:18px;padding-top:14px}
+.record-info{margin:6px 0 16px;font-size:14px}
+.record-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.record-grid button{display:flex;justify-content:space-between;align-items:center;gap:4px;background:var(--surface,var(--press));min-height:50px;padding:8px 10px;border-radius:12px;overflow-wrap:anywhere;font-size:15px;text-align:left}
+.record-grid .record-direct{grid-column:1/-1;justify-content:center;background:var(--accent);color:var(--on-accent)}
+#qsp{margin-bottom:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#qsp button{min-width:0;min-height:50px;gap:6px}
+#qsp button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#qsp small{width:28px;flex:none;display:grid;place-items:center;min-height:28px;font-size:14px;font-variant-numeric:tabular-nums}
+#qsp .counted small{background:var(--hint);color:var(--mint);border-radius:50%}
+#qsp #add-catch{justify-content:space-between;padding-right:14px}
+#fold-grid,.record-clear{font-size:14px;color:var(--muted);min-width:44px}
+.record-clear{display:block;margin:14px auto 0}
+.record-dialog .qpick button,.record-dialog .tl .now{min-width:44px}
+.record-dialog .qpick button[aria-pressed=true]{font-weight:inherit}
+.record-dialog .qpick{gap:8px}
+.record-dialog .tl .now{padding-inline:4px}
+
+#record-zero{margin-top:12px}
+#record-zero input{accent-color:var(--tide-ink)}
+dialog.record-dialog{position:fixed;inset:auto 0 0;margin:auto auto 0;width:min(100%,480px);max-width:100%;max-height:88vh;max-height:88dvh;overscroll-behavior:contain;border:1px solid var(--line);border-radius:22px 22px 0 0;padding:14px 20px calc(22px + env(safe-area-inset-bottom));color:var(--ink);background:var(--bg)}
+.record-dialog::backdrop{background:#071012ae}
+.record-hd{margin-bottom:10px}
+.record-hd h2{font-size:20px;overflow-wrap:anywhere}
+.record-hd button{width:44px;display:grid;place-items:center;flex:none}
+.record-dialog .f{margin:0}
+.record-dialog .f>label,.record-dialog .f>.lab{display:none}
+.record-dialog>.btn,.record-dialog>.record-grid{margin-top:15px;width:100%}
+.record-dialog>.btn{min-height:48px}
+.record-dialog>label:not(.toggle){display:block;color:var(--muted);margin:10px 0;font-size:14px}
+.record-dialog>label>.in{margin-top:4px;color:var(--ink)}
+.record-dialog .two .tl{min-height:44px}
+.record-dialog .two .now{margin:0}
+.record-dialog .thumbs button{width:44px;height:44px}
+.record-dialog .addrow .in{min-width:0}
+.record-dialog .record-warn{margin-top:8px;color:var(--danger);font-size:14px}
+.record-dialog #qplace button,.record-dialog #rigs button{overflow-wrap:anywhere;min-width:0}
+@media(max-width:365px){
+  form.record,.record-save{padding-inline:16px}
+  .record-total>div{gap:9px}
+  .record-total button{width:44px;height:44px}
+  .record-total>b{font-size:21px}
+  .record-extras small,.record-grid button{font-size:14px}
+  .record-grid button{padding-inline:7px}
+  .record-where{gap:9px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .record-dialog[open]{animation:record-rise 150ms ease-out}
+  @keyframes record-rise{from{transform:translateY(15px);opacity:.75}}
+}
+.record-page #del{margin:6px auto 0;width:auto;flex:none;background:none;border:0;font-size:14px;color:var(--muted);font-weight:350}
+.bar #save-top,.record-save .btn.pri{font-weight:400}
+.record-page #del:focus-visible,.record-page #del:active{color:var(--danger)}
+
+

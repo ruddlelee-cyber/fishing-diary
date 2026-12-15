@@ -1,0 +1,60 @@
+/* 돌아보기. 기록 작성과 같은 선택 줄, 비교와 같은 나눔 단추와 출조지 행. */
+.look-pick{display:flex;align-items:center;justify-content:center;gap:14px;min-height:54px;color:var(--low);font-size:14px}
+.look-pick::before{content:"";width:1px;height:14px;flex:none;background:var(--edge);order:1}
+.look-pick label{display:flex;align-items:center;gap:6px;min-width:44px;min-height:44px;position:relative}
+.look-pick label:first-child{flex:none}
+.look-pick label:last-child{order:2}
+.look-pick span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.look-screen .look-pick .ico{width:15px;height:15px;transform:rotate(90deg)}
+.look-pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.look-pick label:focus-within{outline:2px solid var(--mint);outline-offset:2px}
+.look-pick label:active{color:var(--mint)}
+.look-sum{display:flex;align-items:flex-end;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:22px 0;color:var(--low);font-size:14px}
+.look-sum h2{flex-basis:100%;font-size:14px;font-weight:350;overflow-wrap:anywhere}
+.look-sum strong{font:300 clamp(48px,14vw,55px)/1.15 "Segoe UI Light","Segoe UI",-apple-system,sans-serif;letter-spacing:-.045em;margin-right:6px;color:var(--fg);overflow-wrap:anywhere}
+.look-days{display:grid;gap:4px;text-align:right;margin:0 0 5px auto}
+.look-days b{font-size:16px;font-weight:350;color:var(--fg);margin-left:4px}
+
+/* 열 하나가 위부터 축 아래까지 한 터치 영역. 320px에서도 12열 × 24px를 확보한다. */
+.look-chart{margin-inline:min(var(--gutter),calc((100% - 288px) / 2))}
+.look-bars{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));min-height:184px}
+.look-bars>a,.look-bars>button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0;outline-offset:-2px;font-size:14px}
+.look-bars>:active,.look-screen .sea-place:active{background:var(--surface)}
+.look-bars b{font-weight:400;line-height:1.6;font-size:13px;white-space:nowrap}
+.look-bars b.long{writing-mode:vertical-rl;transform:rotate(180deg);margin-bottom:5px}
+.look-bars i:not(.none){width:min(52%,20px);background:color-mix(in srgb,var(--base),var(--mint) 56%);border-radius:4px 4px 0 0}
+.look-bars i.peak{background:var(--mint)}
+.look-chart .none{width:9px;height:9px;border:2px solid var(--low);border-radius:50%;flex:none}
+.look-bars .none{margin-bottom:5px}
+.look-bars span{width:100%;height:44px;padding-top:6px;text-align:center;border-top:1px solid var(--line-2);line-height:1.35;color:var(--low)}
+.look-screen .look-bars small{display:block;font-size:12px;white-space:nowrap;letter-spacing:-.06em}
+/* 연도 수가 제한되지 않는 전체 기간에서만 연도별 열을 넘긴다. */
+.by-year .look-scroll{overflow-x:auto;direction:rtl;scrollbar-width:thin}
+.by-year .look-bars{direction:ltr;width:max-content;min-width:100%;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(48px,1fr);min-height:170px}
+.by-year .look-bars span{height:30px}
+.look-cap,.look-cap span{display:flex;align-items:center;gap:6px}
+.look-cap{margin-top:10px;flex-wrap:wrap;color:var(--low);font-size:13px}
+.look-cap span:last-child{margin-left:auto}
+
+.look-screen .sea-metrics{margin:28px var(--gutter) 8px}
+.look-screen .sea-metrics button{padding:4px;overflow-wrap:anywhere}
+.look-screen .sea-place>div>span:first-child small{display:block;margin-top:4px;letter-spacing:-.02em}
+.look-screen .sea-place>div>span+span{max-width:48%;flex-wrap:wrap;justify-content:flex-end;overflow-wrap:anywhere}
+#look-records .sec-t{font-weight:350;padding:20px var(--gutter) 2px}
+#look-more{color:var(--mint);background:none;border:none;font-weight:400}
+#look-more:active{background:var(--surface)}
+.look-screen .empty{margin:24px var(--gutter);padding-inline:0;border:0;line-height:1.8}
+
+/* 달 고르기 */
+.look-y{display:flex;align-items:center;justify-content:space-between}
+.look-y b{font-size:19px;font-weight:400}
+.look-y button{width:44px;display:grid;place-items:center;border-radius:50%}
+.look-m{grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0}
+.look-m button{position:relative;min-height:54px;padding-bottom:9px}
+.look-m [aria-pressed=true]{background:var(--hint);color:var(--mint);box-shadow:inset 0 0 0 1.5px var(--mint)}
+.look-note{display:flex;align-items:center;gap:6px;margin:16px 0 4px}
+.look-note::before,.look-m i{width:5px;height:5px;border-radius:50%;background:var(--solid)}
+.look-note::before{content:""}
+.look-m i{position:absolute;left:50%;bottom:7px;transform:translateX(-50%)}
+.diary-sheet .look-note+button{font-size:15px;border-bottom:0;color:var(--mint)}
+.look-note+button .ico{width:16px}

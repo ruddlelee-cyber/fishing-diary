@@ -1,0 +1,70 @@
+/* 달 머리. 홈에서 쓰는 해도와 지도 깃발을 같은 기능에만 재사용한다. */
+.journal .sea-head{padding-bottom:20px}
+.sea-screen.journal .bar{position:static;min-height:44px;gap:0;background:none;padding:0}
+.journal .bar h1{overflow:visible;text-align:left}
+#ym{display:inline-flex;align-items:center;gap:6px;font-size:22px;letter-spacing:-.04em}
+#ym .ico{width:16px;height:16px;transform:rotate(90deg);color:var(--low)}
+.journal .month-summary{display:flex;align-items:flex-end;gap:24px;margin-top:18px;padding-right:12px;font-size:14px;color:var(--low)}
+.month-days{min-width:0;overflow-wrap:anywhere}
+.month-days span strong{min-width:0}
+.month-detail{flex-shrink:0}
+.journal .month-days .large{font-size:clamp(26px,8vw,34px)}
+.month-days span{display:flex;align-items:baseline;gap:6px}
+.month-days strong{font:300 clamp(42px,13vw,54px)/1.15 "Segoe UI Light","Segoe UI",-apple-system,sans-serif;color:var(--fg);letter-spacing:-.045em}
+.month-detail{line-height:1.85;padding-bottom:4px;overflow-wrap:anywhere}
+.month-detail span{display:block}
+.month-detail b{color:var(--fg);font-weight:400}
+.journal .sea-flag{position:relative;inset:auto;margin:0 0 6px auto;flex:none;min-height:48px;font-size:13px}
+
+/* 320px에서도 7일 × 44px. 오늘은 비교 화면의 선택 색, 기록은 모양으로 구별한다. */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding-inline:min(max(0px,calc((100% - 308px)/2)),calc(var(--gutter) - 6px));row-gap:2px}
+.wd{text-align:center;font-size:13px;color:var(--low);padding:6px 0 8px}
+.cal .d{position:relative;height:64px;display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:6px;border-radius:28px}
+.cal .n{font-size:17px;line-height:1.3}
+.cal .m{font-size:13px;line-height:1.3;color:var(--low)}
+.cal .mark{bottom:6px;width:8px;height:8px}
+.cal .sunh,.cal .sun .n{color:var(--sun)}
+.cal .jo{color:var(--mint)}
+.cal .today{background:var(--hint)}
+.cal .today .n,.cal .today .m{color:var(--mint)}
+.cal .d:active{background:var(--surface)}
+.month-key{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
+.journal .month-key .legend{padding:0;gap:8px 14px}
+.journal-look a,.month-compare,#fc-b>a{display:flex;align-items:center;gap:5px;min-height:44px;font-size:14px;color:var(--mint)}
+.journal-look a{white-space:nowrap}
+.journal .sea-metrics{margin:18px var(--gutter) 8px}
+.month-caption{margin:22px var(--gutter) 0;border-top:1px solid var(--edge);padding-top:24px;font-size:17px;font-weight:400}
+.month-empty{margin:28px var(--gutter);color:var(--low);line-height:1.8}
+.month-compare{margin:16px var(--gutter) 0;min-height:52px;color:var(--low)}
+.month-compare .ico:last-child{margin-left:auto;width:16px}
+#fc{margin:18px var(--gutter) 0;overflow-wrap:anywhere}
+#fc .fc-h:empty{display:none}
+#fc-pt{width:100%;background:var(--base);border:none;padding:0;color:var(--mint);text-overflow:ellipsis}
+#fc-b p{font-size:15px;line-height:1.8;color:var(--low)}
+#fc-b>a{width:fit-content;margin-top:6px}
+#fc .fc-row{padding-block:18px}
+#fc .fc-day b{font-size:21px}
+#fc .fc-sp{min-width:0;gap:10px}
+#fc .lv{flex-wrap:wrap;gap:4px 8px}
+#fc .fc-f{font-size:14px;line-height:1.7;padding-top:14px}
+
+/* 두 곳에서 같은 날짜·장소·결과 순서를 쓴다. */
+.sea-screen .trip.journal-trip{width:auto;background:none;border:none;border-bottom:1px solid var(--edge);border-radius:0;margin:0 var(--gutter);padding:20px 0;gap:10px}
+.sea-screen .journal-trip:active{background:var(--surface)}
+.journal-trip .dt{width:34px}
+.journal-trip .dt b{font-size:23px;font-weight:400;margin-bottom:3px}
+.journal-trip .pl{font-size:17px;font-weight:400;white-space:normal;overflow-wrap:anywhere}
+.journal-trip .sub{font-size:14px;margin-top:4px}
+.journal-trip .trip-result{display:grid;gap:2px;max-width:32%;text-align:right;font-size:15px;color:var(--accent-ink);overflow-wrap:anywhere}
+.journal-trip .blank{color:var(--low)}
+.journal-trip .planned{color:var(--mint)}
+.sea-screen .journal-trip .chev{width:15px}
+@media(max-width:360px){
+  #ym{font-size:19px;gap:3px}
+  .journal .month-summary{gap:14px;padding-right:2px}
+  .journal .month-key .legend{column-gap:10px}
+  .journal .sea-metrics button{font-size:14px}
+  .sea-screen .trip.journal-trip{gap:7px}
+  .journal-trip .dt{width:30px}
+  .journal-trip .trip-result{font-size:14px}
+}
