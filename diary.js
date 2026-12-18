@@ -312,7 +312,7 @@ const tones=[
   async function compare(){
     const today=todayStr();
     const date=spDate=validDay(spDate)?spDate:today;
-    const list=starred(),selected=Settings.get().homeSpotId;
+    const list=starred();
     const hasKey=!!Settings.get().khoaKey;
     if(!hasKey && metric==='fish'){metric='wind';originalOrder=false}
     const labels={wind:['바람','최대 풍속 낮은 순','m/s'],wave:['파고','최대 파고 낮은 순','m'],temp:['수온','평균 수온 높은 순','°C'],fish:['입질','입질 좋은 순','']};
@@ -343,8 +343,12 @@ const tones=[
       if($('select',order))$('select',order).onchange=e=>{species=e.target.value;draw()};
       const rows=list.map(s=>{
         const i=info.get(s.id),r=i?Lib.dayRange(i.day):{},b=i&&best(i,species);
-        return {s,i,b,n:({wind:r.wind?.[1],wave:r.wave?.[1],temp:r.sst,fish:b?.v})[metric]};
+        const v={wind:r.wind?.[1],wave:r.wave?.[1],temp:r.sst,fish:b?.v};
+        return {s,i,b,v,n:v[metric]};
       });
+      // 종합 1등(순위 합)은 모든 곳 자료를 받은 뒤에만 붙여 ✓가 오락가락하지 않게
+      const all=info.size===list.length?Lib.overallTop(rows.map(x=>[x.v.wind,x.v.wave,x.v.temp,x.v.fish])):{top:[],used:[]};
+      const top=new Set(all.top.map(j=>rows[j].s.id)),topLabel=`${all.used.map(k=>['바람','파고','수온','입질'][k]).join('·')} 종합 1등`;
       if(!originalOrder)rows.sort((a,b)=>a.n==null?+(b.n!=null):b.n==null?-1:(a.n-b.n)*(['temp','fish'].includes(metric)?-1:1));
       const min=Math.min(0,...rows.map(x=>x.n??0)),max=metric==='fish'?5:Math.max(1,...rows.map(x=>x.n??0));
       const first=rows.find(x=>x.n!=null)?.n;
@@ -352,11 +356,11 @@ const tones=[
         const value=n==null?(i?'자료 없음':'조회 중'):metric==='fish'?`${esc(b.name)} ${esc(b.text)}`:`${fmt(n).replace(/\.0$/,'')}<small>${labels[metric][2]}</small>`;
         const pct=n==null?0:100*(n-min)/(max-min);
         return `<a class="sea-place${n!=null&&!originalOrder&&n===first?' leading':''}" href="${spotLink(s)}">
-          <div><span>${spotLabel(s,list)}${s.id===(selected&&list.some(x=>x.id===selected)?selected:list[0].id)?'<em aria-label="홈 출조지"> ✓</em>':''}</span>
+          <div><span>${spotLabel(s,list)}${top.has(s.id)?`<em aria-label="${topLabel}"> ✓</em>`:''}</span>
           <span class="${n==null||metric==='fish'?'word':''}">${value}${icon('right')}</span></div>
           ${metric==='fish'&&i?.fp&&b?`<small>${esc(i.fp.row[1])} 갯바위 · ${fmt(i.fp.dist)} km</small>`:''}
           <div class="sea-track"><i style="width:${pct}%"></i></div></a>`;
-      }).join('');
+      }).join('')+(top.size?`<p class="note" style="padding-inline:0">✓ ${topLabel}</p>`:'');
     }
     app.querySelectorAll('[data-metric]').forEach(b=>b.onclick=()=>{metric=b.dataset.metric;originalOrder=false;draw()});
     draw();

@@ -405,6 +405,15 @@
     windDir: at(day.wind_direction_10m, h) == null ? null : windDir(day.wind_direction_10m[h]), wave: at(day.wave_height, h), sst: at(day.sea_surface_temperature, h) }));
   // 그날 어종 중 오전·오후 높은 단계가 가장 높은 어종 하나(같으면 앞 순서) → { s, v }
   const bestFish = sp => (sp || []).reduce((b, s) => { const v = Math.max(fishLevel(s.am), fishLevel(s.pm)); return !b || v > b.v ? { s, v } : b; }, null);
+  // 비교 화면 종합 1등: rows는 곳마다 [바람, 파고, 수온, 입질]. 항목마다 순위(같은 값은 같은 순위)를 더해 합이 가장 작은 곳.
+  // 한 곳이라도 빈 항목은 다 같이 빼고(used에 안 들어감), 두 곳 미만이거나 쓸 항목이 없으면 top은 빈 배열.
+  const overallTop = rows => {
+    const up = [false, false, true, true], used = [0, 1, 2, 3].filter(k => rows.every(r => Number.isFinite(r[k])));
+    if (rows.length < 2 || !used.length) return { top: [], used: [] };
+    const sum = rows.map(r => used.reduce((a, k) => a + 1 + rows.filter(o => up[k] ? o[k] > r[k] : o[k] < r[k]).length, 0));
+    const m = Math.min(...sum);
+    return { top: sum.flatMap((v, j) => v === m ? [j] : []), used };
+  };
   // 내 출조지(설정·백업으로 오가는 값) 모양 확인. 내가 찍은 포인트는 구분·수심·바닥·좋은 물때·메모를 더 가질 수 있음(사용자 "A", 12-12)
   const SPOT_TX = { kind: 20, depth: 40, bottom: 40, tide: 40, memo: 300 };
   // 월 합계(사용자 "하루에 여러 포인트 다닐땐 어떻게 남김?", ⑥-K): 출조·꽝은 날 수(그날 다 합쳐 0마리면 꽝), 포인트는 장소 이름이 다른 곳 수(이름 없는 기록은 안 셈)
@@ -551,6 +560,6 @@
   // </stations>
 
   const Lib = { lunarDay, mulIndex, mulddae, dayNum, dateOf, readExif, exifTime, windDir, wxText, tideExtremes, hhmm, toHour, fishSpan, summarize, similarTrips, distKm, timelineVisits, tripCandidates, okId, cleanTrip, blurPoint, shareTrip, readShare, backupShared,
-    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, cleanSpot, tideWindows, monthSum, placeSums, monthsTo };
+    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, overallTop, cleanSpot, tideWindows, monthSum, placeSums, monthsTo };
   if (typeof module !== 'undefined') module.exports = Lib; else root.Lib = Lib;
 })(this);
