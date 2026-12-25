@@ -646,6 +646,7 @@ async function viewSpotAdd() {
         <button class="btn" id="sp-open" aria-expanded="${spOpen}" aria-controls="sp-box">목록에서 고르기<span class="chev" aria-hidden="true">${spOpen ? '▴' : '▾'}</span></button>
       </div>
       <div id="pk-box" hidden style="padding:0 16px">
+        <button type="button" class="btn" id="pk-here">${ICON('pin')}지금 위치</button>
         <div class="map pick" id="pk-m" aria-label="출조지 고르는 지도"></div>
         <p class="note pt-n">${SAFE_MAP}</p>
         <p class="hint" id="pk-ll">점은 공공 낚시 포인트야(누르면 이름). 방파제처럼 목록에 없는 곳은 지도를 눌러 찍어.</p>
@@ -723,6 +724,7 @@ async function viewSpotAdd() {
   $('#back').onclick = () => goBack('#/sp');
   // 지도에서 찍기. 공공 포인트는 점으로(누르면 이름·자세히)
   let pm = null, pin = null, ll = null;
+  const put = p => { ll = { lat: +p.lat.toFixed(5), lon: +p.lng.toFixed(5) }; pin.setLatLng(p).addTo(pm); $('#pk-ll').textContent = `${ll.lat}, ${ll.lon} · ${sub(ll)}`; };
   $('#pk-map').onclick = () => {
     const open = $('#pk-box').hidden;
     $('#pk-box').hidden = !open; $('#pk-map').setAttribute('aria-expanded', open);
@@ -730,9 +732,19 @@ async function viewSpotAdd() {
     pm = baseMap($('#pk-m')).setView(trips[0] ? [trips[0].lat, trips[0].lon] : [36.5, 126.4], trips[0] ? 11 : 8);
     ptLayer().addTo(pm);
     pin = spotPin();
-    const put = p => { ll = { lat: +p.lat.toFixed(5), lon: +p.lng.toFixed(5) }; pin.setLatLng(p).addTo(pm); $('#pk-ll').textContent = `${ll.lat}, ${ll.lon} · ${sub(ll)}`; };
     pm.on('click', e => put(e.latlng));
     pin.on('dragend', () => put(pin.getLatLng()));
+  };
+  // 지금 위치: 누를 때만 위치를 물음. 받은 자리로 지도를 옮기고 핀을 꽂음(이름 적고 넣기 하면 내 출조지)
+  $('#pk-here').onclick = () => {
+    if (!navigator.geolocation) return toast('이 브라우저는 위치를 못 써.');
+    $('#pk-here').disabled = true;
+    navigator.geolocation.getCurrentPosition(p => {
+      if (!pm.getContainer().isConnected) return; // 그사이 다른 화면으로 갔으면 그대로 둠
+      $('#pk-here').disabled = false;
+      const at = L.latLng(p.coords.latitude, p.coords.longitude);
+      pm.setView(at, Math.max(pm.getZoom(), 15)); put(at);
+    }, () => { if ($('#pk-here')) $('#pk-here').disabled = false; toast('위치를 못 가져왔어. 위치 권한을 확인해 줘.'); }, { enableHighAccuracy: true, timeout: 15000 });
   };
   $('#pk-add').onclick = () => {
     const name = $('#pk-name').value.trim();
