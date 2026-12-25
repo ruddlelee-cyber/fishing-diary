@@ -1114,6 +1114,8 @@ async function viewEdit(id, presetDate, pre, at, draft) { // pre: 타임라인 �
     $('#loc').classList.toggle('ok', t.lat != null);
     $('#noloc').hidden = t.lat == null;
     if (pickMap) t.lat != null ? pickPin.setLatLng([t.lat, t.lon]).addTo(pickMap) : pickPin.remove();
+    // 지금 위치·사진·장소로 넣으면 펼친 지도도 그 자리로 옮김(지도에서 직접 찍은 건 화면을 그대로 둠)
+    if (pickMap && t.lat != null && locSrc !== '지도' && !$('#pickbox').hidden) pickMap.setView([t.lat, t.lon], Math.max(pickMap.getZoom(), 15));
   };
   const setLoc = (lat, lon, src) => {
     t.lat = lat; t.lon = lon; locSrc = src; namedFrom = ''; noLoc = false; showLoc();
@@ -1156,7 +1158,7 @@ async function viewEdit(id, presetDate, pre, at, draft) { // pre: 타임라인 �
     const open = $('#pickbox').hidden;
     $('#pickbox').hidden = !open; $('#pickmap').setAttribute('aria-expanded', open);
     if (!open) return;
-    if (pickMap) { pickMap.invalidateSize(); return; }
+    if (pickMap) { pickMap.invalidateSize(); if (t.lat != null) pickMap.setView([t.lat, t.lon], Math.max(pickMap.getZoom(), 15)); return; }
     pickMap = baseMap($('#pmap'));
     pickPin = L.marker([0, 0], { draggable: true, title: '고른 위치', icon: L.divIcon({ className: 'pickpin', html: '<svg viewBox="0 0 24 24"><path d="M12 22s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="10" r="2.6"/></svg>', iconSize: [44, 44], iconAnchor: [22, 42] }) });
     const last = allTrips.filter(x => x.lat != null).sort((a, b) => b.date.localeCompare(a.date))[0];
