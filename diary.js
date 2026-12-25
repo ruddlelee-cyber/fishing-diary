@@ -1,6 +1,8 @@
 'use strict';
 // 홈 · 출조지 비교 · 색상 선택. 저장과 예보는 app.js의 공용 함수를 사용한다.
 const DiaryUI = (() => {
+// 홈·비교에 쓰는 즐겨찾기: 막힌 곳을 뺀 것(app.js pickSpots). 옛 app.js와 섞여 열려도 멈추지 않게 있는지 보고 부름(기능저장_제약.md 4절)
+const favs=()=>typeof pickSpots==='function'?pickSpots():starred();
 const tones=[
  ['배경',[['심해','#0b191f'],['네이비','#101932'],['차콜','#1c1e22'],['포레스트','#10251e'],['플럼','#241932'],['모카','#281e1c']]],
  ['버튼',[['살구','#ffac73'],['코랄','#ff8f91'],['레몬','#ffd865'],['민트','#68e0bc'],['하늘','#81c2ff'],['라일락','#c2a5ff']]],
@@ -76,7 +78,7 @@ const tones=[
   function nav(current,date,s){
     const items=[['home','#/','홈'],['compare','#/sp','비교'],['month','#/m/'+date.slice(0,7),'내 기록']];
     return `<nav class="sea-nav" aria-label="주 메뉴">${items.map(([k,url,label])=>`<a href="${url}" ${current===k?'aria-current="page"':''}>${icon(k)}${label}</a>`).join('')}
-      ${current==='compare' && starred().length?`<button data-write>${icon('plus')}${date>todayStr()?'예정':'기록'}</button>`:
+      ${current==='compare' && favs().length?`<button data-write>${icon('plus')}${date>todayStr()?'예정':'기록'}</button>`:
       `<a class="sea-write" href="${current==='month'||(!s&&date===todayStr())?'#/new':editLink(date,s)}">${icon('plus')}${date>todayStr()?'예정':'기록'}</a>`}</nav>`;
   }
   // 동명 포인트가 여럿이면 좌표로 대상을 확정한 경우에만 빠른 추가를 허용한다.
@@ -95,7 +97,7 @@ const tones=[
   function remember(t){
     recentId=t.id;
     homeDate=t.date;
-    const hit=resolveSite(t,starred());
+    const hit=resolveSite(t,favs());
     if(hit)try{ Settings.set({homeSpotId:hit.id}) }catch{}
   }
   function select(s,date){
@@ -107,7 +109,7 @@ const tones=[
     if(!location.hash||location.hash==='#/')home();else location.hash='#/';
   }
   function chooseSite(date,writing=false){
-    const list=starred();
+    const list=favs();
     const el=sheet(writing?'기록할 출조지':'홈 출조지',list.map((s,i)=>writing?
       `<a href="${editLink(date,s)}">${spotLabel(s,list)}${icon('right')}</a>`:
       `<button data-index="${i}">${spotLabel(s,list)}${icon('right')}</button>`).join('')+
@@ -174,7 +176,7 @@ const tones=[
         `<div class="sea-no">${i.ex.length?'오늘 물때가 모두 지났어.':'물때 예보가 없어.'}${icon('right')}</div>`}
       ${water(i.day.sea_level_height_msl||[],h)}
       <div class="sea-values">${data.map(([label,v],n)=>`<div><small>${icon(['wind','wave','temp'][n])}${esc(label)}</small>${fmt(v)}<small>${['m/s','m','°C'][n]}</small></div>`).join('')}</div></a>
-      <a class="sea-bite" href="${i.key?url:'#/s'}">${b?`<span>${esc(b.name)} 입질　<em>${esc(b.text)}</em></span><span>예보 지점 ${fmt(i.fp.dist,1)} km ${icon('right')}</span>`:`<span>입질 예보</span><span>${i.key?'자료 없음':'인증키 설정'} ${icon('right')}</span>`}</a>
+      <a class="sea-bite" href="${i.key?url:'#/s'}">${b?`<span>${esc(b.name)} 입질　<em>${esc(b.text)}</em></span><span>${esc(i.fp.row[1])} 갯바위 · ${fmt(i.fp.dist,1)} km ${icon('right')}</span>`:`<span>입질 예보</span><span>${i.key?'자료 없음':'인증키 설정'} ${icon('right')}</span>`}</a>
       ${!next&&!data.some(x=>x[1]!=null)?'<button class="sea-retry">예보 다시 받기</button>':''}`;
   }
   function homeLog(s,date,trips){
@@ -275,7 +277,8 @@ const tones=[
   async function home(){
     clearTimeout(refreshTimer);
     const today=todayStr(),date=validDay(homeDate)?homeDate:today;
-    const list=starred(),s=list.find(x=>x.id===Settings.get().homeSpotId)||list[0];
+    const list=favs(),s=list.find(x=>x.id===Settings.get().homeSpotId)||list[0];
+    const gone=typeof pickSpots==='function'&&!list.some(x=>x.id===Settings.get().homeSpotId)&&starred().find(x=>x.id===Settings.get().homeSpotId); // 홈에 두던 곳이 막힌 곳(문구초안 1절 33행)
     spDate=date;
     app.innerHTML=`<main class="sea-screen">
       <header class="sea-head">${contours}
@@ -283,7 +286,7 @@ const tones=[
         <button aria-label="화면 색상 선택" data-diary-colors><span class="three-dots"></span></button></div>
         <button id="diary-date">${dayTitle(date)}　·　${Lib.mulddae(date)} ${icon('down')}</button>
         <a href="#/map" class="sea-flag" aria-label="출조 지도">지도</a>
-      </header>
+      </header>${gone?`<p class="top-note">홈에 두던 ${esc(gone.name)}${jo(gone.name,'은','는')} 막혔거나 확인이 필요한 곳이라 홈에서 뺐어. 즐겨찾기에는 그대로 있어.</p>`:''}${s&&typeof nearNote==='function'?nearNote(s.lat,s.lon):''}
       <div class="sea-pad">
       ${s?'<section id="diary-sea" aria-live="polite"><p class="sea-placeholder">물때와 날씨를 불러오는 중…</p></section>':`<section class="sea-start"><h2>어디로 출조할까?</h2><p>자주 가는 곳에 별표를 눌러 두면<br>이곳에서 물때와 날씨를 볼 수 있어.</p><a href="#/sp/add">출조지 찾기 ${icon('right')}</a></section>`}
       <section id="diary-log"></section>
@@ -312,7 +315,7 @@ const tones=[
   async function compare(){
     const today=todayStr();
     const date=spDate=validDay(spDate)?spDate:today;
-    const list=starred();
+    const list=favs();
     const hasKey=!!Settings.get().khoaKey;
     if(!hasKey && metric==='fish'){metric='wind';originalOrder=false}
     const labels={wind:['바람','최대 풍속 낮은 순','m/s'],wave:['파고','최대 파고 낮은 순','m'],temp:['수온','평균 수온 높은 순','°C'],fish:['입질','입질 좋은 순','']};
@@ -321,6 +324,7 @@ const tones=[
       <div class="sea-pad">
       <button id="diary-date">${icon('cal')}${dayTitle(date)} ${icon('down')}</button>
       ${week(date)}
+      ${typeof pickSpots==='function'&&starred().length>list.length?`<p class="kept-note">즐겨찾기 중 막혔거나 확인이 필요한 ${starred().length-list.length}곳은 비교에서 뺐어. 저장한 건 그대로야. <a href="#/sp/add">즐겨찾기 보기</a></p>`:''}
       ${list.length?`<div class="sea-metrics">${Object.entries(labels).filter(([k])=>hasKey||k!=='fish').map(([k,v])=>`<button data-metric="${k}">${v[0]}</button>`).join('')}</div>
         <div id="diary-order"></div><section id="sp-list" aria-live="polite"></section><p class="note" style="padding-inline:0">낚시가 허용됐거나 안전한 곳이라는 뜻이 아니야. ${SAFE_FC} <a href="#/info">전체 안내</a></p>${source()}`:
         `<section class="sea-start"><h2>비교할 출조지를 골라 줘.</h2><p>별표로 저장한 장소를 날짜별로 비교할 수 있어.</p><a href="#/sp/add">출조지 고르기 ${icon('right')}</a></section>`}
@@ -358,6 +362,7 @@ const tones=[
         return `<a class="sea-place${n!=null&&!originalOrder&&n===first?' leading':''}" href="${spotLink(s)}">
           <div><span>${spotLabel(s,list)}${top.has(s.id)?`<em aria-label="${topLabel}"> ✓</em>`:''}</span>
           <span class="${n==null||metric==='fish'?'word':''}">${value}${icon('right')}</span></div>
+          ${typeof nearNote==='function'?nearNote(s.lat,s.lon,{compact:true}):''}${''/* 막힌 곳 0.5km 안이면 이름 아래 짧은 글(5절 14 표: 어느 값을 골라도, 줄이 링크라 [이유 보기] 없음, 순위는 그대로) */}
           ${metric==='fish'&&i?.fp&&b?`<small>${esc(i.fp.row[1])} 갯바위 · ${fmt(i.fp.dist)} km</small>`:''}
           <div class="sea-track"><i style="width:${pct}%"></i></div></a>`;
       }).join('')+(top.size?`<p class="note" style="padding-inline:0">✓ ${topLabel}</p>`:'');

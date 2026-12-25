@@ -123,7 +123,10 @@ async function viewMove(rawId) {
     <div class="mapwrap"><div class="map" id="map" aria-label="${esc(s.name)} 위치"></div></div>
     <div class="look-move"><b>${esc(s.name)}</b><p id="mv-tx" role="status">지도를 누르거나 핀을 끌어서 옮겨.</p>
       ${mine.length ? `<label class="toggle"><input type="checkbox" id="mv-t" checked>이 자리로 남긴 기록 ${mine.length}건도 같이 옮기기</label>` : ''}
-      <button class="btn pri" id="mv-ok" disabled>이 위치로 저장</button></div></div>`;
+      <div id="mv-warn"></div><button class="btn pri" id="mv-ok" disabled>이 위치로 저장</button></div></div>`;
+  // 막힌 곳 0.5km 안 알림(기능저장_제약.md 5절 9, 시안 3차_claude 5a: [이 위치로 저장] 바로 위). 옛 app.js와 섞여 열려도 안 멈추게 있는지 봄
+  const warn = (lat, lon) => { $('#mv-warn').innerHTML = typeof nearNote === 'function' ? nearNote(lat, lon) : ''; };
+  warn(s.lat, s.lon);
   $('#back').onclick = () => goBack(`#/sp/${rawId}`);
   const map = baseMap($('#map')).setView([s.lat, s.lon], 15), pin = spotPin().setLatLng([s.lat, s.lon]).addTo(map);
   let to = null, saving = false;
@@ -131,7 +134,7 @@ async function viewMove(rawId) {
     if (saving) { pin.setLatLng([to.lat, to.lon]); return; } // 저장하는 사이 자리가 또 바뀌지 않게
     const p = raw.wrap(); // 지도를 한 바퀴 돌려도 경도는 -180~180
     to = { lat: +p.lat.toFixed(5), lon: +p.lng.toFixed(5) };
-    pin.setLatLng(p);
+    pin.setLatLng(p); warn(to.lat, to.lon);
     const m = Lib.distKm(s, to) * 1000;
     $('#mv-tx').textContent = m >= 1 ? `처음 자리에서 ${m < 1000 ? `${Math.round(m)}m` : `${fmt(m / 1000)}km`} 옮겼어.` : '처음 자리 그대로야.';
     $('#mv-ok').disabled = m < 1; // 1m도 안 옮겼으면 저장할 게 없음(받아 둔 날씨를 지우지 않게)

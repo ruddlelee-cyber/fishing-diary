@@ -362,6 +362,13 @@
     }
     return best;
   }
+  // 막힌 곳 알림 하나(막힌곳_표시/개발/기능저장_제약.md 5절 11): rows = [{ id, ban, lat, lon }]. 0.5km 안에서 출입 금지가 먼저, 그다음 나머지(확인 필요·구굴도 둘)를 가까운 순 → { id, dist } 또는 null
+  function blockNear(rows, lat, lon, km = 0.5) {
+    if (lat == null || lon == null) return null;
+    const hit = rows.map(r => ({ r, dist: distKm({ lat, lon }, r) })).filter(x => x.dist <= km);
+    hit.sort((a, b) => (b.r.ban ? 1 : 0) - (a.r.ban ? 1 : 0) || a.dist - b.dist);
+    return hit.length ? { id: hit[0].r.id, dist: hit[0].dist, ids: hit.map(x => x.r.id) } : null; // ids: 걸린 곳 전부(같은 순서), 한 칸에 구역 이름을 늘어놓을 때
+  }
   // ── 출조지 목록: 조석 예보지점 중 서해 76·남해 47·동해 27곳(12-12, 사용자 "서해 전부" → "동해와 남해도 넣어줘").
   // 서해는 위도로 나누고 경계(대산·삼길포항은 충남, 어청도는 전북)는 손으로 맞춤, 북→남. 남해는 땅끝 쪽~부산(서→동), 동해는 고성~울산(북→남).
   // 뺀 것: 관측용 '○○초'·도농탄·속초등표·독도·이어도, 제주 6곳(사용자가 말 안 함)
@@ -595,6 +602,6 @@
     '남애항': '학공치,망상어,황어,도다리,쥐노래미,광어,고등어,무늬오징어,방어,삼치,망상어' };
 
   const Lib = { lunarDay, mulIndex, mulddae, dayNum, dateOf, readExif, exifTime, windDir, wxText, tideExtremes, hhmm, toHour, fishSpan, summarize, similarTrips, distKm, timelineVisits, tripCandidates, okId, cleanTrip, blurPoint, shareTrip, readShare, backupShared,
-    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, ETC_FISH, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, sortSp, overallTop, cleanSpot, tideWindows, monthSum, placeSums, monthsTo };
+    khoaItems, fishLevel, fishDays, tideHL, nearest, blockNear, TIDE_STN, FISH_PTS, ETC_FISH, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, sortSp, overallTop, cleanSpot, tideWindows, monthSum, placeSums, monthsTo };
   if (typeof module !== 'undefined') module.exports = Lib; else root.Lib = Lib;
 })(this);

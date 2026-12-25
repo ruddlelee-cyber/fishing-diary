@@ -104,15 +104,27 @@ const safeUl = when => `<ul>
   <li>막힌 곳이나 잘못된 곳은 ${TELL}에 알려 줘. 확인하고 뺄게. 그 전까지는 현장 안내를 따라 줘.</li></ul>`;
 const SAFE_MAP = '이 포인트들은 낚시가 허용됐거나 안전하다는 목록이 아니야. 2022·2023년 말 자료라 그 뒤 바뀐 건 빠졌을 수 있어. 막힌 곳이 섞여 있을 수 있고 들어가면 과태료나 처벌은 본인이 받으니, 가기 전에 공고와 현장 안내판을 확인해.'; // 지도에는 링크 없이: 다른 화면에 다녀오면 찍은 자리와 이름이 지워져서
 const SAFE_PT = `${SAFE_MAP} <a href="#/info">안전 수칙과 전체 안내</a>`;
+// 목록·즐겨찾기 위는 접음(2차 3a·3b·5b, 사용자 "…접기버튼하나 추가해서 눌러야지 텍스트가 나오는 식으로…"). 지도에 찍기(4a)는 접지 않음
+const SAFE_FOLD = () => `<details class="blk-why safe-d"><summary><span>안전 수칙과 전체 안내</span>${ICON('right')}</summary><p class="note">${SAFE_MAP} <a href="#/info">안전 · 개인정보 · 자료 출처</a></p></details>`;
 // 항구·섬 예보지점 화면용
 const SAFE_ST = '항구·섬 목록은 예보지점이야. 낚시해도 되거나 안전한 곳이라는 뜻이 아니야. 항구나 방파제는 출입이 막혔을 수 있으니 가기 전에 공고와 현장 안내판을 확인해. 어기면 과태료나 처벌은 본인이 받아. 앱과 다르면 현장이 맞아. ';
 const SAFE_OFF = '막힌 곳인지 확인하지 못해서 목록과 지도에서 뺀 곳이야. 군사구역일 수도 있어. 시·군·구나 해양경찰에 확인하기 전에는 가지 마. 어기면 과태료나 처벌은 본인이 받아. ';
+// 막힌 곳 표시 묶음과 어항 문구(문구초안 2절, 승인 글 그대로). 어항 글은 2027-04-21까지만 맞음: 그 전에 시행 여부를 다시 보고 고침
+const BLK_INFO = ["'출입 금지'는 공식 목록과 지번으로 확인한 곳이야. '출입 확인 필요'는 통제 자료와 이름이나 위치가 겹치지만 경계, 지금 구간, 공고 원문 가운데 못 본 게 있는 곳이야.",
+  '공공 낚시 포인트만 2026-12-16에 대조했어. 전국 통제구역을 한데 모은 자료가 없어서 빠진 곳이 있을 수 있어. 표시가 없다고 낚시해도 되는 곳은 아니야.',
+  '출입이 제한됐는지 확인하지 못한 몇 곳은 목록과 지도에서 아예 뺐어. 그중에는 옆을 찍어도 안 알리는 곳이 있으니, 알림이 없다고 들어가도 되는 곳은 아니야.',
+  '구간과 기한은 바뀔 수 있어. 앱과 다르면 공고와 현장 안내판이 맞아.'];
+const PORT_ALL = '어항 구역(방파제·선착장과 그 앞바다)은 2027년 4월 22일부터 낚시가 원칙적으로 금지돼. 어기면 본인이 200만 원 이하 과태료를 낼 수 있어. 낚시를 따로 허용한 곳인지 시·군·구에 확인해. 이미 통제 중인 곳은 지금도 안 돼.';
+const PORT_PICK = '방파제·선착장이 어항 구역이면 2027년 4월 22일부터 낚시가 원칙적으로 금지돼. 가기 전에 시·군·구에 확인해.';
 function viewInfo() {
   app.innerHTML = `
     ${bar('안내', `<button class="ib" id="back" aria-label="뒤로">${ICON('left')}</button>`)}
     <main class="info-v">
       <h2>낚시 포인트와 안전</h2>
       ${safeUl('갯바위 2022년 말, 선상 2023년 말')}
+      <ul><li>${PORT_ALL}</li></ul>
+      <h2>막힌 곳 표시</h2>
+      <ul>${BLK_INFO.map(x => `<li>${x}</li>`).join('')}</ul>
       <h2>개인정보와 위치</h2>
       <ul>
         <li>기록·사진·위치·인증키는 이 폰 브라우저 안에만 저장돼. 개발자에게 보내는 기능이 없어. 브라우저 데이터를 지우면 같이 사라져.</li>
@@ -270,7 +282,7 @@ function fcPoints(trips) {
   const rocks = Lib.FISH_PTS.filter(p => p[0] === '갯바위' && p[2] != null);
   const pts = rocks.map(p => ({ p, v: `${p[0]}|${p[1]}`, d: base ? Lib.distKm(base, { lat: p[2], lon: p[3] }) : null }));
   pts.sort((a, b) => (base ? a.d - b.d : a.p[1].localeCompare(b.p[1], 'ko')));
-  const mine = starred().map(s => { const n = Lib.nearest(rocks, s.lat, s.lon); return n && { s, p: n.row, v: `내|${s.id}`, d: n.dist }; }).filter(Boolean);
+  const mine = pickSpots().map(s => { const n = Lib.nearest(rocks, s.lat, s.lon); return n && { s, p: n.row, v: `내|${s.id}`, d: n.dist }; }).filter(Boolean);
   const cur = [...mine, ...pts].find(x => x.v === Settings.get().fcPt) || (base && pts[0]) || mine[0] || null;
   return { pts, mine, base, cur };
 }
@@ -300,7 +312,8 @@ async function fillFc(trips) {
   const days = r.days.filter(d => d.date >= todayStr());
   if (!days.length) { body.innerHTML = '<p>이 지점 예보가 아직 없어.</p>'; return; }
   const shown = fcAll ? days : days.slice(0, 3);
-  body.innerHTML = shown.map(d => `<div class="fc-row"><div class="fc-day"><b>${+d.date.slice(8)}</b> ${wdOf(d.date)}<small>${Lib.mulddae(d.date)}</small></div>${spTiles(d.sp)}</div>`).join('') + etcFish(cur.p[1], shown.flatMap(d => d.sp)) +
+  // 내 출조지(cur.s)가 막힌 곳 0.5km 안이면 입질 줄 위에 알림(5절 14 표). 앱이 가까운 갯바위 지점을 저절로 고른 때(cur.s 없음)는 안 붙임
+  body.innerHTML = (cur.s ? nearNote(cur.s.lat, cur.s.lon) : '') + shown.map(d => `<div class="fc-row"><div class="fc-day"><b>${+d.date.slice(8)}</b> ${wdOf(d.date)}<small>${Lib.mulddae(d.date)}</small></div>${spTiles(d.sp)}</div>`).join('') + etcFish(cur.p[1], shown.flatMap(d => d.sp)) +
     `<div class="fc-f"><span>${SRC_FISH} · ${cur.s ? `${esc(cur.s.name)}엔 지수가 따로 없어 가장 가까운 ${esc(cur.p[1])} 갯바위 지점(${fmt(cur.d, 0)}km) 기준이야` : `방파제 지수가 따로 없어 가장 가까운 갯바위 기준이야${base ? ' · 거리는 마지막 출조 장소에서' : ''}`}</span>${days.length > 3 ? `<button class="lnk" id="fc-more" aria-expanded="${fcAll}">${fcAll ? '3일만 보기' : `${days.length}일 모두 보기`}</button>` : ''}</div>`;
   if ($('#fc-more')) $('#fc-more').onclick = () => { fcAll = !fcAll; $('#fc-pt').remove(); fillFc(trips); };
 }
@@ -470,6 +483,154 @@ function ptLayer() {
     .bindPopup(`<div class="pop"><b>${esc(p[4])}</b><small>${esc(ptSub(p))}</small><a href="#/sp/${p[0]}">자세히 보기</a></div>`)));
 }
 const spotPin = () => L.marker([0, 0], { draggable: true, title: '고른 자리', icon: L.divIcon({ className: 'pickpin', html: '<svg viewBox="0 0 24 24"><path d="M12 22s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="10" r="2.6"/></svg>', iconSize: [44, 44], iconAnchor: [22, 42] }) });
+
+// ── 막힌 곳 지도 표시: 승인 시안 `시안/13_막힌곳_codex/3차_claude/blocks.js` 40~192행을 옮김(묶기·이름표 자리·낭독기 글 그대로)
+let blkMarks = null; // 지도를 처음 열 때 만듦
+const blkAll = () => blkMarks ||= BLOCKS.flatMap(b => b.ids.map(id => RAW_PT.get(id)).filter(Boolean).map(p => ({ id: p[0], name: p[4], ll: L.latLng(p[10], p[11]), b })));
+const blkIsland = b => b.zone.replace(/\s*\(.*?\)/g, '').replace(/\s*앞바다/g, '').trim(); // 문구초안 7절: 괄호 지번과 "앞바다"를 뺀 말
+const blkZones = ms => BLOCKS.filter(b => ms.some(m => m.b === b));
+const blkIsles = ms => [...new Set(BLOCKS.map(blkIsland))].filter(i => ms.some(m => blkIsland(m.b) === i)); // BLOCKS가 이 아래에서 정의돼 그때그때 만듦
+const blkSym = ban => `<svg aria-hidden="true"><use href="#${ban ? 'ban' : 'check'}"/></svg>`;
+const DOWN = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+// 화면 낭독기 글(문구초안 1절 낱개, 7절 모은 표시)
+function blkAria(ms, trip) {
+  if (ms.length === 1) return `막힌 곳 ${ms[0].name}, ${blockLv(ms[0].b)}`;
+  const nb = ms.filter(m => m.b.ban).length, nc = ms.length - nb, isl = blkIsles(ms);
+  const kinds = nb && nc ? `출입 금지 ${nb}곳, 출입 확인 필요 ${nc}곳` : blockLv({ ban: !!nb });
+  if (isl.length === 1) return `막힌 곳 ${isl[0]} ${ms.length}곳, ${kinds}`;
+  return `막힌 곳 ${ms.length}곳, ${kinds}. ${isl.length > 3 ? isl.slice(0, 3).join(', ') + ' 등' : isl.join(', ')}${trip ? '. 누르면 지도가 확대돼.' : ''}`;
+}
+const blkBadge = ms => {
+  if (ms.length === 1) return blkSym(ms[0].b.ban);
+  const nb = ms.filter(m => m.b.ban).length, nc = ms.length - nb;
+  return (nb ? blkSym(true) + nb : '') + (nb && nc ? '<i></i>' : '') + (nc ? blkSym(false) + nc : '');
+};
+// 가까운 표시 묶기. 멀리서는 구분이 섞여도 묶고, 배율 13부터는 같은 구역끼리만. 고른 낱개는 단독으로 남김
+function blkGroups(map, sel) {
+  const z = map.getZoom(), tight = z >= 13, out = [];
+  for (const m of blkAll()) {
+    const pt = map.project(m.ll, z), alone = sel && sel.single && sel.ids.has(m.id);
+    const c = alone ? null : out.find(c => { const d = c.pt.distanceTo(pt); return !c.alone && (d < 22 || d < 28 && (!tight || c.ms[0].b === m.b)); }); // 22px 안이면 누르는 칸 가운데가 겹쳐 구역이 달라도 묶음
+    if (c) c.ms.push(m); else out.push({ pt, ms: [m], alone });
+  }
+  const mid = c => { c.ll = L.latLng(c.ms.reduce((a, m) => a + m.ll.lat, 0) / c.ms.length, c.ms.reduce((a, m) => a + m.ll.lng, 0) / c.ms.length); c.pt = map.project(c.ll, z); };
+  out.forEach(mid);
+  // 가운데로 옮긴 묶음끼리 22px 안이거나 숫자 표시 모양이 겹치면 한 번 더 합침
+  const bw = ms => { if (ms.length === 1) return ms[0].b.ban ? 23 : 26; const nb = ms.filter(m => m.b.ban).length, nc = ms.length - nb; return 10 + (nb ? 21 + 8 * String(nb).length : 0) + (nc ? 21 + 8 * String(nc).length : 0) + (nb && nc ? 6 : 0); }; // .blk.many .badge 너비 어림
+  const bh = ms => ms.length > 1 ? 26 : bw(ms);
+  const over = (a, b) => Math.abs(a.pt.x - b.pt.x) < (bw(a.ms) + bw(b.ms)) / 2 && Math.abs(a.pt.y - b.pt.y) < (bh(a.ms) + bh(b.ms)) / 2;
+  const merge = () => { for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+    const a = out[i], b = out[j];
+    if (!a.alone && !b.alone && (a.pt.distanceTo(b.pt) < 22 || over(a, b))) { a.ms.push(...b.ms); out.splice(j, 1); mid(a); j = i; }
+  } };
+  // 고른 표시(38px)와 겹치는 묶음은 덜 움직이는 쪽으로 비켜 둠. 비킨 묶음이 다른 표시와 겹치면 다시 합치고 또 비킴
+  const push = () => { let moved = false; for (const a of out.filter(c => c.alone)) for (const b of out) {
+    if (b.alone) continue;
+    const ow = (38 + bw(b.ms)) / 2 + 2, oh = (38 + bh(b.ms)) / 2 + 2, dx = b.pt.x - a.pt.x, dy = b.pt.y - a.pt.y;
+    if (Math.abs(dx) >= ow || Math.abs(dy) >= oh) continue;
+    b.pt = ow - Math.abs(dx) < oh - Math.abs(dy) ? L.point(a.pt.x + (dx < 0 ? -ow : ow), b.pt.y) : L.point(b.pt.x, a.pt.y + (dy < 0 ? -oh : oh));
+    b.ll = map.unproject(b.pt, z); moved = true;
+  } return moved; };
+  for (let k = 0; k < 5; k++) { merge(); if (!push()) break; }
+  return out;
+}
+// 막힌 곳 층: 표시와 이름표(배율 10부터). onPick이 있으면 '지도에 찍기'(누르면 핀), 없으면 출조 지도(누르면 상세나 확대)
+function blockLayer(map, { onOpen, onPick } = {}) {
+  const layer = L.layerGroup().addTo(map), tags = L.layerGroup().addTo(map);
+  let sel = null, cs = [];
+  function draw() {
+    layer.clearLayers();
+    cs = blkGroups(map, sel);
+    for (const c of cs) {
+      const many = c.ms.length > 1, warn = c.ms.every(m => !m.b.ban);
+      const chosen = sel && (sel.single ? c.alone : c.ms.some(m => sel.ids.has(m.id)));
+      const mk = L.marker(c.ll, { zIndexOffset: chosen ? 1000 : 500, icon: L.divIcon({ className: 'blk' + (many ? ' many' : '') + (warn ? ' warn' : '') + (chosen ? ' chosen' : ''), html: `<span class="badge">${blkBadge(c.ms)}</span>`, iconSize: [44, 44] }) }).addTo(layer);
+      const el = mk.getElement();
+      c.badge = el.firstChild;
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', blkAria(c.ms, !onPick && blkIsles(c.ms).length > 1));
+      c.act = () => {
+        if (onPick) return onPick(c.ms.length === 1 ? c.ms[0].ll : c.ll);
+        if (blkIsles(c.ms).length > 1) return map.fitBounds(L.latLngBounds(c.ms.map(m => m.ll)), { padding: [56, 56], maxZoom: 13 });
+        sel = { ids: new Set(c.ms.map(m => m.id)), single: c.ms.length === 1 };
+        draw();
+        onOpen && onOpen(c.ms);
+      };
+      mk.on('click', c.act);
+      // Leaflet은 Enter를 click으로 바꾸지 않아서 직접 받음. 상세가 열리면 포커스를 상세 제목으로(3차 검수 개선 제안), 확대면 지도로
+      el.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        const box = map.getContainer(), zoom = !onPick && blkIsles(c.ms).length > 1;
+        c.act();
+        if (zoom) map.once('zoomend', () => box.focus());
+        else if (!onPick) document.getElementById('spot')?.focus();
+      });
+    }
+    place();
+  }
+  // 이름표: 배율 10부터. 한 구역만 있는 표시는 "구역 · 구분", 한 섬의 두 구역이 섞인 표시는 섬 이름만, 여러 섬이 모인 표시는 이름표 없음(문구초안 7절).
+  // 자리는 표시 둘레 네 곳 중 다른 표시·핀·지도 단추·지도 끝과 안 겹치는 첫 곳. 빈 곳이 없으면 안 그림(같은 말이 낭독기 글과 상세에 있음)
+  function place() {
+    tags.clearLayers();
+    if (map.getZoom() < 10) return;
+    const box = map.getContainer().getBoundingClientRect(), W = box.width, H = box.height;
+    const taken = [...map.getContainer().querySelectorAll('.blk .badge, .pickpin, .pin, .leaflet-control')].map(el => {
+      const r = el.getBoundingClientRect();
+      return [r.left - box.left - 3, r.top - box.top - 3, r.right - box.left + 3, r.bottom - box.top + 3];
+    });
+    const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    const tag = (anchors, html, up, warn) => {
+      const mk = L.marker(anchors[0].ll, { interactive: false, keyboard: false, zIndexOffset: -50, icon: L.divIcon({ className: 'blk-tag' + (warn ? ' warn' : ''), html: `<span>${html}</span>`, iconSize: [0, 0] }) }).addTo(tags);
+      const s = mk.getElement().firstChild, w = s.offsetWidth, h = s.offsetHeight;
+      L.DomEvent.disableClickPropagation(s);
+      for (const c of anchors) {
+        const p = map.latLngToContainerPoint(c.ll), bx = c.badge.offsetWidth / 2 + 6, by = c.badge.offsetHeight / 2 + 6;
+        const xs = [-w / 2, -14, 14 - w], ys = [-h / 2, -6, 6 - h]; // 각 면마다 가운데·한쪽 끝 맞춤(이름표가 늘 표시에 닿게)
+        const below = xs.map(x => [x, by]), above = xs.map(x => [x, -by - h]), right = ys.map(y => [bx, y]), left = ys.map(y => [-bx - w, y]);
+        for (const [dx, dy] of (up ? [above, below, right, left] : [below, above, right, left]).flat()) {
+          const q = [p.x + dx, p.y + dy, p.x + dx + w, p.y + dy + h];
+          if (q[0] < 4 || q[1] < 4 || q[2] > W - 4 || q[3] > H - 4 || taken.some(t => hit(q, t))) continue;
+          mk.setLatLng(c.ll);
+          s.style.transform = `translate(${dx}px,${dy}px)`;
+          s.onclick = e => { L.DomEvent.stop(e); c.act(); }; // 키보드는 같은 동작의 표시가 받음
+          taken.push(q);
+          return true;
+        }
+      }
+      mk.remove();
+      return false;
+    };
+    // 구역 이름표는 그 구역만 든 표시에 먼저, 자리가 없으면 그 구역이 섞인 표시에. 섞인 표시는 이름표를 못 단 구역이 있을 때만 섬 이름
+    const one = cs.filter(c => blkIsles(c.ms).length === 1), done = new Set();
+    for (const b of [...BLOCKS].sort((x, y) => y.ban - x.ban)) { // 금지 이름표가 먼저 자리를 잡음
+      const order = (x, y) => b.ban ? y.ll.lat - x.ll.lat : x.ll.lat - y.ll.lat, has = one.filter(c => c.ms.some(m => m.b === b));
+      const pure = has.filter(c => c.ms.every(m => m.b === b)).sort(order);
+      const ps = pure.length ? [...pure, ...has.filter(c => c.ms.some(m => m.b !== b)).sort(order)] : [];
+      if (ps.length && tag(ps, `${esc(b.zone)} · <b>${blockLv(b)}</b>`, b.ban, !b.ban)) done.add(b);
+    }
+    for (const i of new Set(BLOCKS.map(blkIsland))) { // 섬 이름표는 섬마다 하나, 그 섬 구역 이름표가 하나도 없을 때만
+      const ms = one.filter(c => blkIsles(c.ms)[0] === i && blkZones(c.ms).length > 1).sort((x, y) => y.ll.lat - x.ll.lat);
+      if (ms.length && ![...done].some(b => blkIsland(b) === i)) tag(ms, esc(i), true, false);
+    }
+  }
+  map.on('zoomend', draw);
+  map.on('moveend', place);
+  draw();
+  return { place, clear() { sel = null; draw(); } };
+}
+// 표시를 누른 뒤 아래 칸(명세: 이름 → 구역·구분 → 이유 → 벌칙 → 근거. 모은 표시는 이름 줄 없이, 금지는 펼치고 확인 필요는 접음)
+const blkZoneLine = b => `${SIGN(b.ban)}${esc(b.zone)} <strong>· ${blockLv(b)}</strong>`;
+function blkDetail(ms) {
+  const X = `<button class="ib x" id="dt-x" aria-label="닫기">${ICON('x')}</button>`, zs = blkZones(ms).sort((a, b) => b.ban - a.ban);
+  if (ms.length === 1) return `<header class="place"><h2 id="spot" tabindex="-1">${esc(ms[0].name)}</h2>${X}</header>
+    <details class="${zs[0].ban ? '' : 'warn'}" open><summary class="status">${blkZoneLine(zs[0])}${DOWN}</summary>${whyHtml(zs[0])}</details>`;
+  const [first, ...rest] = zs;
+  return `<div class="zone${first.ban ? '' : ' warn'}"><h2 class="status zone-h" id="spot" tabindex="-1">${blkZoneLine(first)}</h2>${X}${whyHtml(first)}</div>`
+    + rest.map(b => `<details class="${b.ban ? '' : 'warn'}"${b.ban ? ' open' : ''}><summary class="status">${blkZoneLine(b)}${DOWN}</summary>${whyHtml(b)}</details>`).join('');
+}
+const BLK_KEY = p => `<section class="key" aria-labelledby="key-h"><div class="key-list"><h2 id="key-h">막힌 곳</h2><span>${SIGN(true)}출입 금지</span><span>${SIGN(false)}출입 확인 필요</span></div><p>${p}</p></section>`;
+
 async function viewMap() {
   const spots = new Map(); // 같은 자리(약 10m)는 핀 하나로
   const all = (await DB.all('trips')).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start));
@@ -484,6 +645,7 @@ async function viewMap() {
   app.innerHTML = `<div class="mapview trip-map">
     ${bar('출조 지도', `<button class="ib" id="back" aria-label="달력으로">${ICON('left')}</button>`, `<a class="ib" href="#/sp/add" aria-label="출조지 고르기">${ICON('plus')}</a>`)}
     <div class="mapwrap"><div class="map" id="map" aria-label="출조 지도"></div></div>
+    ${BLK_KEY('표시가 없다고 낚시해도 되는 곳은 아니야.')}
     <section class="map-dock" aria-label="출조 장소와 표시 항목">
       <div class="map-total">
         ${spots.size ? `<div><span>${shared.length ? '내 장소' : '출조 장소'}</span><strong>${spots.size}</strong>곳</div>` : '<span>위치가 있는 기록이 아직 없어</span>'}
@@ -492,18 +654,28 @@ async function viewMap() {
       <div class="map-tg" role="group" aria-label="지도에 보일 것">${favs.length ? `<button class="tg" id="mg-s" aria-pressed="${!!showS}">내 출조지</button>` : ''}<button class="tg" id="mg-p" aria-pressed="${!!showP}">낚시 포인트</button>${shared.length ? `<button class="tg" id="fr" aria-pressed="${showF}">친구 기록</button>` : ''}</div>
       <div class="legend map-lg" aria-hidden="true"><span><i class="mark fish"></i>${shared.length ? '내 조과' : '조과'}</span><span><i class="mark skunk"></i>${shared.length ? '내 꽝' : '꽝'}</span>${all.some(t => t.lat != null && isPlan(t)) ? '<span><i class="mark plan"></i>예정</span>' : ''}${shared.length ? '<span id="lg-fr"><i class="mark friend"></i>친구</span>' : ''}<span id="lg-p"><i class="mark pt rock"></i>갯바위<i class="mark pt boat"></i>선상</span></div>
     </section>
+    <section class="detail" aria-labelledby="spot" hidden></section>
   </div>`;
   $('#back').onclick = () => goBack('#/');
   const map = baseMap($('#map')), pts = [];
   const popH = { maxHeight: Math.max(200, Math.round(innerHeight * 0.5)) }; // 기록이 많으면 팝업 안에서 넘김(화면 밖으로 잘리던 것)
-  const spLinks = s => `<a href="#/sp/${encodeURIComponent(s.id)}">자리 정보 · 예보</a><a href="#/new/sp/${encodeURIComponent(s.id)}">여기서 출조 기록</a>${s.id.startsWith('m:') ? `<a href="#/mv/${encodeURIComponent(s.id)}">위치 옮기기</a>` : ''}`;
+  // 막힌 곳 핀 창(명세 5절 3·12): 구분·구역과 [이유 보기]만, "자리 정보 · 예보"·"여기서 출조 기록"은 안 냄. 핀 이름에 구분(aria-label, 5절 13처럼)
+  const isBlk = id => BLK.has(id) || !!OFF_TX[id], spc = spotCands();
+  const blkHit = t => { const p = spotHere(t, spc); return !p ? null : BLK.has(p[0]) || OFF_TX[p[0]] && p[1] === t.place ? p[0] : OFF_TX[p[0]] ? '~' + t.id : null; }; // 두 곳: 이름까지 같으면 그곳, 다르면 '~기록 id'로 OFF_NEAR(12)
+  const popBlk = id => { const near = id.startsWith('~'), b = BLK.get(id); // 문구초안 1절 "막힌 곳 · {구분} · {구역}", 두 곳은 짧은 글(6절), 이유는 자리 화면이나 기록 화면에서
+    return `<small class="pop-blk${b && b.ban ? '' : ' warn'}">${SIGN(!!b && b.ban)}<span>${b ? `막힌 곳 · <strong>${blockLv(b)}</strong> · ${esc(b.zone)}` : near ? esc(OFF_NEAR.tx) : '목록에서 뺀 곳 · 출입이 제한됐을 수 있어'}</span></small><a href="${near ? `#/t/${id.slice(1)}` : `#/sp/${id}`}">이유 보기</a>`; };
+  const blkTitle = id => id && id[0] !== '~' ? `, 막힌 곳${BLK.has(id) ? ' ' + blockLv(BLK.get(id)) : ''}` : '';
+  const aria = (m, label) => label ? m.on('add', () => m.getElement()?.setAttribute('aria-label', label)) : m; // 안에 수가 적힌 핀은 title만으로는 이름이 숫자가 됨
+  const spLinks = (s, done) => isBlk(s.id) ? (s.id === done ? '' : popBlk(s.id)) : `<a href="#/sp/${encodeURIComponent(s.id)}">자리 정보 · 예보</a><a href="#/new/sp/${encodeURIComponent(s.id)}">여기서 출조 기록</a>${s.id.startsWith('m:') ? `<a href="#/mv/${encodeURIComponent(s.id)}">위치 옮기기</a>` : ''}`;
   for (const [k, ts] of spots) {
     const fav = favs.filter(s => `${s.lat.toFixed(4)},${s.lon.toFixed(4)}` === k); // 같은 자리의 내 출조지는 이 핀에 같이
     const n = ts.reduce((a, t) => a + (isPlan(t) ? 0 : fishN(t)), 0), ll = [ts[0].lat, ts[0].lon], name = (ts.find(t => t.place) || {}).place || '장소 없음';
     const kind = n ? 'fish' : ts.every(isPlan) ? 'plan' : 'skunk';
+    const bid = ts.map(blkHit).find(Boolean) || fav.map(s => s.id).find(isBlk);
+    const title = `${name}${blkTitle(bid)}, 출조 ${ts.length}번, ${n ? `조과 ${n}마리` : kind === 'plan' ? '예정' : '꽝'}`;
     pts.push(ll);
-    L.marker(ll, { title: `${name}, 출조 ${ts.length}번, ${n ? `조과 ${n}마리` : kind === 'plan' ? '예정' : '꽝'}`, icon: L.divIcon({ className: `pin ${kind}`, html: ts.length > 1 ? `<b>${ts.length}</b>` : '', iconSize: [40, 40] }) })
-      .bindPopup(`<div class="pop"><b>${esc(name)}</b>${ts.map(t => `<a href="#/t/${t.id}"><span>${md(t.date)} · ${Lib.mulddae(t.date)}</span><em>${resTx(t)}</em></a>`).join('')}${fav.map(s => `<small>★ 내 출조지${s.name === name ? '' : ` ${esc(s.name)}`}</small>${spLinks(s)}`).join('')}<a class="nmap" href="${esc(nmap(ll[0], ll[1], name))}">${ICON('map')}네이버지도에서 열기</a></div>`, popH)
+    aria(L.marker(ll, { title, zIndexOffset: 1500, icon: L.divIcon({ className: `pin ${kind}`, html: ts.length > 1 ? `<b>${ts.length}</b>` : '', iconSize: [40, 40] }) }), bid && title)
+      .bindPopup(`<div class="pop"><b>${esc(name)}</b>${bid ? popBlk(bid) : ''}${ts.map(t => `<a href="#/t/${t.id}"><span>${md(t.date)} · ${Lib.mulddae(t.date)}</span><em>${resTx(t)}</em></a>`).join('')}${fav.map(s => `<small>★ 내 출조지${s.name === name ? '' : ` ${esc(s.name)}`}</small>${spLinks(s, bid)}`).join('')}<a class="nmap" href="${esc(nmap(ll[0], ll[1], name))}">${ICON('map')}네이버지도에서 열기</a></div>`, popH)
       .addTo(map);
   }
   // 받은 기록: 보낸 사람·같은 자리마다 파란 핀 하나. 흐린 위치는 반지름 2km 점선 원(원래 자리는 이 안 어딘가)
@@ -516,7 +688,7 @@ async function viewMap() {
     const t0 = ts[0], ll = [t0.lat, t0.lon], name = ((ts.find(t => t.place) || {}).place || '장소 없음') + (t0.blurred ? ' 근처' : '');
     fpts.push(ll);
     if (t0.blurred) L.circle(ll, { radius: 2000, color: cssv('--tide-ink'), weight: 2, dashArray: '6 6', fillColor: cssv('--tide'), fillOpacity: 0.08, interactive: false }).addTo(friends);
-    L.marker(ll, { title: `${t0.from}${iga(t0.from)} 보낸 기록, ${name}, ${ts.length}건`, icon: L.divIcon({ className: 'pin friend', html: `<b>${esc([...t0.from][0])}</b>`, iconSize: [40, 40] }) })
+    L.marker(ll, { title: `${t0.from}${iga(t0.from)} 보낸 기록, ${name}, ${ts.length}건`, zIndexOffset: 1500, icon: L.divIcon({ className: 'pin friend', html: `<b>${esc([...t0.from][0])}</b>`, iconSize: [40, 40] }) })
       .bindPopup(`<div class="pop"><b>${esc(name)}</b><small>${esc(t0.from)}${iga(t0.from)} 보낸 기록${t0.blurred ? ' · 위치 1~2km 흐림' : ''}</small>${ts.map(t => `<a href="#/r/${t.id}"><span>${md(t.date)} · ${Lib.mulddae(t.date)}</span><em>${resTx(t)}</em></a>`).join('')}</div>`, popH)
       .addTo(friends);
   }
@@ -531,7 +703,7 @@ async function viewMap() {
   if (shared.length) { setF(showF); $('#fr').onclick = () => { Settings.set({ showFriends: !showF }); setF(!showF); if (showF) show(fpts); }; }
   // 내 출조지: 같은 자리(약 10m)에 기록 핀이 있으면 그 핀만 보임
   const spotL = L.layerGroup(), near = favs.filter(s => !spots.has(`${s.lat.toFixed(4)},${s.lon.toFixed(4)}`));
-  for (const s of near) L.marker([s.lat, s.lon], { title: `내 출조지 ${s.name}`, icon: L.divIcon({ className: 'pin pin-sp', html: '<i aria-hidden="true"></i>', iconSize: [40, 40] }) })
+  for (const s of near) aria(L.marker([s.lat, s.lon], { title: `내 출조지 ${s.name}${blkTitle(isBlk(s.id) && s.id)}`, zIndexOffset: 1500, icon: L.divIcon({ className: 'pin pin-sp', html: '<i aria-hidden="true"></i>', iconSize: [40, 40] }) }), isBlk(s.id) && `내 출조지 ${s.name}${blkTitle(s.id)}`)
     .bindPopup(`<div class="pop"><b>${esc(s.name)}</b><small>내 출조지${s.kind ? ` · ${esc(s.kind)}` : ''}</small>${spLinks(s)}<a class="nmap" href="${esc(nmap(s.lat, s.lon, s.name))}">${ICON('map')}네이버지도에서 열기</a></div>`, popH).addTo(spotL);
   const nearLL = near.map(s => [s.lat, s.lon]);
   let ptL = null;
@@ -542,7 +714,18 @@ async function viewMap() {
   };
   if (favs.length) toggle($('#mg-s'), 'mapSpots', () => spotL);
   toggle($('#mg-p'), 'mapPts', () => (ptL ||= ptLayer()), on => { $('#lg-p').hidden = !on; });
-  if (shown().length) map.fitBounds(shown(), { padding: [48, 48], maxZoom: 14 }); else map.setView(KOREA, 7);
+  // 첫 화면: 막힌 표시는 범위에 안 넣음(5절 8). 기록·출조지가 없으면 남쪽으로 내림(시안 1a, 12-18 "뼈대 A"와 같이 정해짐)
+  if (shown().length) map.fitBounds(shown(), { padding: [48, 48], maxZoom: 14 }); else map.setView([35.1, 127.19], 7);
+  const detail = $('.detail'), dock = $('.map-dock');
+  const close = () => { detail.hidden = true; dock.hidden = false; blk.clear(); map.invalidateSize(); };
+  const blk = blockLayer(map, { onOpen: ms => {
+    detail.innerHTML = blkDetail(ms);
+    detail.hidden = false; dock.hidden = true; detail.scrollTop = 0;
+    $('#dt-x').onclick = close;
+    map.invalidateSize();
+    const ll = ms.length === 1 ? ms[0].ll : L.latLngBounds(ms.map(m => m.ll)).getCenter();
+    if (!map.getBounds().pad(-0.15).contains(ll)) map.panTo(ll);
+  } });
 }
 
 // ── 출조지 비교(사용자 "서해 전부"·"동해와 남해도 넣어줘", A안 12-12): 별표한 내 출조지를 날짜 하나로. 자료는 지금과 같음(국립해양조사원·Open-Meteo) ──
@@ -550,6 +733,8 @@ const mySpots = () => (Settings.get().spots || []).map(Lib.cleanSpot).filter(Boo
 const setSpots = list => Settings.set({ spots: list });
 // 별표 = 출조지 비교에 넣음. 내가 찍은 곳(m:)·정보를 적은 곳은 별표를 빼도 off로 남김(지우기는 그 곳 화면에서 따로)
 const starred = () => mySpots().filter(s => !s.off);
+// 고르게 하는 자리(홈·비교·달력 예보 목록)의 즐겨찾기: 막힌 43곳과 구굴도 둘을 뺌(기능저장_제약.md 3절). 전부터 숨긴 6곳은 그대로(8절, 요청 밖)
+const pickSpots = () => starred().filter(s => !BLK.has(s.id) && !OFF_TX[s.id]);
 const keepSpot = s => s.id.startsWith('m:') || ['kind', 'depth', 'bottom', 'tide', 'memo'].some(k => s[k]);
 function toggleStar(id, s) {
   const cur = mySpots(), x = cur.find(c => c.id === id);
@@ -603,11 +788,86 @@ function spDays(onPick) {
 }
 function viewSpots() { return DiaryUI.compare(); }
 // ── 낚시 포인트: 해양수산부 공공 파일(points.js, 사용자 "A" 12-12). [id, 구분, 지역 탭, 묶음, 이름, 수심, 바닥, 좋은 물때, 대상(어종:방법|…), 시군, 위도, 경도] ──
+// 막힌 곳 43곳의 글(사용자 "A 이대로 승인" 2026-12-16)과 구굴도 알림 OFF_NEAR(사용자 "A" 같은 날). 원본은 막힌곳_표시/개발/막힌곳_자료.js(대조.js가 봄)이고 12-18에 여기 옮김(test.js가 같은지 봄). 도움 상수는 앱의 SEA와 이름이 겹쳐서 BLOCKS 안에 가둠. 근거: 조사/14_포인트_대조결과.md 1~4·9절, 벌칙 조사/13 Q4 표
+// ban: true = 출입 금지, false = 출입 확인 필요. zone 구역 이름, why 막은 이유·기한·못 본 것, fine 벌칙, by 근거, ids 포인트 번호(앱/points.js). OFF_TX: 새로 숨기는 2곳을 전에 즐겨찾기했거나 기록한 사람에게만 보이는 글. OFF_NEAR: 그 2곳(번호는 OFF_TX) 0.5km 안을 찍거나 넣은 누구에게나 보이는 글, tx 짧은 글
+const BLOCK_DAY = '2026-12-16';
+const BLOCKS = (() => {
+const ASK = '국립공원공단에 확인하기 전에는 가지 마.';
+const BAN = y => `국립공원 특별보호구역이라 들어가면 안 돼. ${y}년까지.`, F_BAN = '어기면 본인이 50만 원 이하 과태료를 낼 수 있어.';
+const SEA = y => `섬과 앞바다가 같이 ${y}년까지 국립공원 특별보호구역이야. 바다 쪽 경계가 어디까지인지는 못 봤어. ${ASK}`, F_SEA = '구역 안이면 본인이 50만 원 이하 과태료를 낼 수 있어.';
+const F_REST = '쉬는 구간에 들어간 본인이 과태료를 낼 수 있어. 금액은 50만 원 이하로 보이는데 공고로 확인은 못 했어.';
+const REST = '쉬는 구간은 출입 금지고 체험구간은 낚시할 수 있어. 지금도 이어지는지, 언제까지인지, 2026년 구간이 어디인지 못 찾았어.';
+const F_FISH = '통제구역 안에서 낚시하면 본인이 300만 원 이하 과태료를 낼 수 있어.';
+const TY = n => `통영시 낚시통제구역으로 알려진 '${n}'와 이름이 겹쳐. 고시 원문을 못 봐서 경계와 기한은 몰라. 통영시에 확인하기 전에는 가지 마.`;
+return [
+  { ban: true, zone: '대삼부도', why: BAN(2038), fine: F_BAN, by: '국립공원공단', ids: ['r403', 'r511', 'r186', 'r686', 'r245', 'r155', 'r212', 'r968', 'r163', 'r817', 'r957', 'r222', 'r568', 'r260', 'r295', 'r128'] },
+  { ban: true, zone: '각흘도', why: BAN(2035), fine: F_BAN, by: '국립공원공단', ids: ['r552'] },
+  { ban: true, zone: '소슬도', why: BAN(2035), fine: F_BAN, by: '국립공원공단', ids: ['r950'] },
+  { ban: true, zone: '간암여(독거도리 산104)', why: BAN(2037), fine: F_BAN, by: '국립공원공단', ids: ['r104'] },
+  { ban: false, zone: '대삼부도 앞바다', why: SEA(2038), fine: F_SEA, by: '국립공원공단', ids: ['b72', 'b228'] },
+  { ban: false, zone: '소슬도 앞바다', why: SEA(2035), fine: F_SEA, by: '국립공원공단', ids: ['b306'] },
+  { ban: false, zone: '간암여 앞바다(독거도리 산104)', why: SEA(2037), fine: F_SEA, by: '국립공원공단', ids: ['b17'] },
+  { ban: false, zone: '탑섬', why: `2021년 7월에 목포해경이 상륙 금지 무인도에 들어간 사람을 적발한 섬이야. 지금도 막혀 있는지와 기한은 공고를 못 찾아서 몰라. ${ASK}`, fine: '지금도 상륙 금지면 들어간 본인이 50만 원 이하 과태료를 낼 수 있어.', by: '목포해경 적발 보도(2021년 7월)', ids: ['r754'] },
+  { ban: false, zone: '거문도', why: `2023년 3월 15일에 거문도 전 지역에서 갯바위 휴식제를 시작했어. ${REST} ${ASK}`, fine: F_REST, by: '국립공원공단 갯바위 휴식제(2023년 보도)', ids: ['r271', 'r828', 'r767', 'r174', 'r800', 'r594', 'r849', 'r366', 'r723', 'r377'] },
+  { ban: false, zone: '여서도', why: `2023년 3월에 갯바위 휴식제를 시작한 섬이야. ${REST} ${ASK}`, fine: F_REST, by: '국립공원공단 갯바위 휴식제(2023년 보도)', ids: ['r593'] },
+  { ban: false, zone: '초양도', why: `갯바위 휴식제 대상이라는 말은 찾았는데 공고를 못 봤어. 대상이면 쉬는 구간은 출입 금지야. 구간과 기한은 못 찾았어. ${ASK}`, fine: `휴식제 대상이면 ${F_REST}`, by: '국립공원공단 갯바위 휴식제(검색 발췌만 봄)', ids: ['r348'] },
+  { ban: false, zone: '홍현~가천 갯바위', why: '남해군이 2016년 7월 27일에 낚시통제구역으로 고시한 \'홍현~가천 갯바위\'와 이름이 겹쳐. 고시와 경계 도면을 못 봐서 이 자리가 들어가는지와 기한은 몰라. 남해군에 확인하기 전에는 가지 마.', fine: F_FISH, by: '남해군 답변(2017년·2020년, 고시 원문 못 봄)', ids: ['r543'] },
+  { ban: false, zone: '항도', why: '남해군이 2016년 7월 27일에 낚시통제구역으로 고시한 \'항도\'와 이름이 겹쳐. 방파제와 갯바위 낚시가 대상이라는데, 이 배낚시 자리도 들어가는지와 경계·기한은 못 봤어. 남해군에 확인하기 전에는 가지 마.', fine: F_FISH, by: '남해군 답변(2017년·2020년, 고시 원문 못 봄)', ids: ['b80'] },
+  { ban: false, zone: '가동서', why: TY('가동서'), fine: F_FISH, by: '낚시통제구역을 모은 민간 자료(고시 원문 못 봄)', ids: ['b122'] },
+  { ban: false, zone: '가익도', why: TY('가익도'), fine: F_FISH, by: '낚시통제구역을 모은 민간 자료(고시 원문 못 봄)', ids: ['b275'] },
+  { ban: false, zone: '등가도', why: TY('등가도'), fine: F_FISH, by: '낚시통제구역을 모은 민간 자료(고시 원문 못 봄)', ids: ['b27'] },
+  { ban: false, zone: '흑초', why: TY('흑초'), fine: F_FISH, by: '낚시통제구역을 모은 민간 자료(고시 원문 못 봄)', ids: ['b47'] },
+  { ban: false, zone: '해운대 APEC 등표 주변', why: '해양경찰 출입통제장소 안으로 보여. 외곽선을 좌표로 어림한 거라 정확한 경계는 모르고, 공고 원문과 기한도 못 봤어. 해양경찰에 확인하기 전에는 가지 마.', fine: '통제장소에 들어가면 본인이 100만 원 이하 과태료를 낼 수 있어. 2027년 5월 13일부터는 300만 원 이하야.', by: '해양경찰 출입통제장소(공고 원문 못 봄)', ids: ['b304'] },
+];
+})();
+const OFF_TX = (() => {
+const END = '제한된 곳이면 허가 없이 들어간 본인이 2년 이하 징역이나 2천만 원 이하 벌금을 받을 수 있어. 국가유산청이나 신안군에 확인하기 전에는 가지 마.';
+return {
+  r304: `공개제한 천연기념물 섬으로 알려진 구굴도에 드는 곳으로 보여서 목록과 지도에서 뺐어. 지금 고시는 못 찾았어. ${END}`,
+  r247: `공개제한 천연기념물 섬으로 알려진 구굴도 바로 옆 바위라 목록과 지도에서 뺐어. 이 바위도 제한에 드는지와 지금 고시는 못 찾았어. ${END}`,
+};
+})();
+// "0.5km 안에 구굴도"라고 안 씀: 신여는 구굴도 좌표에서 0.89km. 신여가 제한 구역이라고도 안 씀(조사/15 질문 1의 "넣을 때 지킬 것")
+const OFF_NEAR = {
+  tx: '출입이 제한된 구굴도 가까이야. 가지 마.',
+  why: '구굴도는 국가유산청 누리집에 공개제한지역으로 나온 천연기념물 섬이야. 허가 없이 들어가면 안 돼. 지금 고시는 못 찾아서 어디까지, 언제까지 제한인지는 몰라. 국가유산청이나 신안군에 확인하기 전에는 섬 둘레에도 가지 마.',
+  fine: '제한된 곳이면 허가 없이 들어간 본인이 2년 이하 징역이나 2천만 원 이하 벌금을 받을 수 있어.',
+  by: '국가유산청 국가유산포털(지금 고시 원문 못 봄)',
+};
+const blockLv = b => (b.ban ? '출입 금지' : '출입 확인 필요');
 // 이름에 초소·기지가 든 포인트: 군사 통제구역인지 확인할 때까지 숨김(12-15). 잘못됐다고 확인한 포인트도 여기 넣으면 목록·지도에서 빠짐
-const PT_OFF = new Set(['r211', 'r226', 'r750', 'r308', 'r417', 'r39']);
+// 막힌 43곳(BLOCKS)과 구굴도 둘(OFF_TX)도 목록에서 뺌. 43곳을 지도·이름 찾기에 따로 보이는 화면은 디자인 승인 뒤
+const PT_OFF = new Set(['r211', 'r226', 'r750', 'r308', 'r417', 'r39', ...Object.keys(OFF_TX), ...BLOCKS.flatMap(b => b.ids)]);
 const PT_NOTES = (window.POINTS || []).notes || {}, PTS = (window.POINTS || []).filter(p => !PT_OFF.has(p[0]));
+delete PT_NOTES['여서도·거문도']; // 적힌 거문도 6곳이 모두 숨긴 곳이라 남은 배낚시 4곳 화면에 안 냄
 const PT = new Map(PTS.map(p => [p[0], p]));
-const ptSpot = p => ({ id: p[0], name: p[4], lat: p[10], lon: p[11] });
+// 막힌 43곳(BLK: 번호 → 구역)과 구굴도 둘(OFF_TX)은 PTS에서 빠져서 거르기 전 자료(RAW_PT)에서 찾음(막힌곳_표시/개발/기능저장_제약.md 2·4절)
+const BLK = new Map(BLOCKS.flatMap(b => b.ids.map(id => [id, b]))), RAW_PT = new Map((window.POINTS || []).map(p => [p[0], p]));
+// 자리 후보는 숨기기 전과 같은 파일 순서(전부터 숨긴 6곳만 뺌, 같은 거리면 앞쪽이 이겨서). 장소 이름 채우기엔 구굴도 둘을 안 넣음(낚시 자리처럼 보여서, 2절)
+const PT_CAND = (window.POINTS || []).filter(p => !PT_OFF.has(p[0]) || BLK.has(p[0]) || OFF_TX[p[0]]), PT_NAME = PT_CAND.filter(p => !OFF_TX[p[0]]);
+// 숨긴 곳 화면의 안내 한 줄: 43곳은 자기 구역 글, 구굴도 둘은 OFF_TX, 전부터 숨긴 6곳만 SAFE_OFF(2절 표 마지막 줄)
+const offNote = id => { const b = BLK.get(id); return b ? `${b.zone} · ${blockLv(b)}. ${b.why} ${b.fine} 근거: ${b.by} · 확인한 날 ${BLOCK_DAY}. ` : OFF_TX[id] ? OFF_TX[id] + ' ' : SAFE_OFF; };
+// 0.5km 안 알림 판정(5절 9·11·12): 43곳 + 구굴도 둘. 돌려받은 id가 OFF_TX면 OFF_NEAR 글, 아니면 BLK.get(id)의 글
+const NEAR_ROWS = [...BLK.keys(), ...Object.keys(OFF_TX)].map(id => RAW_PT.get(id)).filter(Boolean).map(p => ({ id: p[0], ban: !!BLK.get(p[0])?.ban, lat: p[10], lon: p[11] }));
+const blockNear = (lat, lon) => Lib.blockNear(NEAR_ROWS, lat, lon);
+// 막힌 곳 글 조각(승인 시안 시안/13_막힌곳_codex/3차_claude/blocks.js 12·181·182): 구분 기호, 구역 줄, 이유 세 줄. 기호 #ban·#check는 index.html에
+const SIGN = ban => `<svg class="sign" aria-hidden="true"><use href="#${ban ? 'ban' : 'check'}"/></svg>`;
+const zoneLine = b => `${SIGN(b.ban)}<span>${esc(b.zone)} <strong>· ${blockLv(b)}</strong></span>`;
+const whyHtml = b => `<div class="reasons"><p>${esc(b.why)}</p><p>${esc(b.fine)}</p></div><p class="evidence">근거: ${esc(b.by)} · 확인한 날 <time datetime="${BLOCK_DAY}">${BLOCK_DAY}</time></p>`;
+// 0.5km 안 알림 한 칸(5절 9·11·12, 승인 시안 3차_claude/blocks.js 200~215·2차_수정/forecast.js 5~17). 금지가 있으면 금지 구역만, 없으면 확인 필요 구역을 가까운 순으로 한 칸에
+// o.keep: 덧말(기록은 그대로 저장돼.), o.compact: 비교 줄(단추·이유 없음), o.tx: 구굴도 둘에 붙고 이름까지 같은 저장한 기록이면 이유 칸에 OFF_TX(5절 12 표). [이유 보기]는 맨 아래 클릭 하나가 엶
+let noteN = 0;
+function nearNote(lat, lon, o = {}) {
+  const h = blockNear(lat, lon);
+  if (!h) return '';
+  const off = !!OFF_TX[h.id], b = BLK.get(h.id), ban = !off && b.ban, did = `why-${++noteN}`;
+  const text = off ? esc(OFF_NEAR.tx).replace('가지 마.', '<strong>가지 마.</strong>')
+    : `0.5km 안에 <strong>${ban ? '출입이 금지된' : '출입을 확인해야 하는'}</strong> 곳이 있어: <span>${esc([...new Set(h.ids.map(i => BLK.get(i)).filter(z => z && z.ban === b.ban).map(z => z.zone))].join(', '))}.</span>`;
+  const z = off ? OFF_NEAR : b, why = off && o.tx ? `<p>${esc(OFF_TX[h.id])}</p>` : `<p>${esc(z.why)}</p><p>${esc(z.fine)}</p><p class="ref">근거: ${esc(z.by)} · 확인한 날 ${BLOCK_DAY}</p>`;
+  return `<div class="notice ${ban ? 'ban' : 'check'}${off ? ' off' : ''}" role="status"><div class="notice-line">${SIGN(ban)}<div class="notice-text">${text}${o.keep ? ` <span class="keep">${esc(o.keep)}</span>` : ''}</div>`
+    + (o.compact ? '</div></div>' : `<button type="button" class="why" aria-expanded="false" aria-controls="${did}">이유 보기<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div><div id="${did}" class="why-detail" hidden>${why}</div></div>`);
+}
+const ptSpot =p => ({ id: p[0], name: p[4], lat: p[10], lon: p[11] });
 const ptFish = p => (p[8] ? p[8].split('|').map(x => x.split(':')) : []);
 const ptSub = p => [p[1], p[5], p[6], ptFish(p).map(f => f[0]).join('·')].filter(Boolean).join(' · ');
 // 시군 줄임: "전라남도 여수시" → "전남 여수시", "인천광역시 옹진군" → "인천 옹진군"
@@ -628,12 +888,14 @@ async function viewSpotAdd() {
   const find = id => mine.get(id) || (PT.has(id) ? ptSpot(PT.get(id)) : west.find(x => x.id === id) || favs.find(x => x.id === id)); // favs: 목록에서 숨긴 포인트(PT_OFF)를 즐겨찾기한 것
   const sub = s => { const st = Lib.nearest(Lib.TIDE_STN, s.lat, s.lon), fp = Lib.nearest(ROCKS(), s.lat, s.lon);
     return `만조·간조 ${nearTx(st)} · ${fp.dist <= 40 ? `입질 ${fp.row[1]} ${fmt(fp.dist, 0)}km` : `입질 지수 없음(${fmt(fp.dist, 0)}km)`}`; };
-  const row = (s, text) => { const on = starred().some(x => x.id === s.id);
-    return `<div class="pk"><a class="i" href="#/sp/${encodeURIComponent(s.id)}"><b>${esc(s.name)}</b><span>${esc(text)}</span></a><button class="star" data-id="${esc(s.id)}" aria-pressed="${on}" aria-label="${esc(s.name)} 내 출조지에 ${on ? '넣음' : '넣기'}">${on ? '★' : '☆'}</button></div>`; };
+  const row = (s, text, cls) => { const on = starred().some(x => x.id === s.id); // cls가 있으면 text는 만든 HTML
+    return `<div class="pk"><a class="i" href="#/sp/${encodeURIComponent(s.id)}"><b>${esc(s.name)}</b><span${cls ? ` class="${cls}"` : ''}>${cls ? text : esc(text)}</span></a><button class="star" data-id="${esc(s.id)}" aria-pressed="${on}" aria-label="${esc(s.name)} 내 출조지에 ${on ? '넣음' : '넣기'}">${on ? '★' : '☆'}</button></div>`; };
   const mineRow = s => row(s, s.kind ? [s.kind, s.depth, s.bottom].filter(Boolean).join(' · ') : sub(s)), ptRow = p => row(ptSpot(p), ptSub(p)), stRow = s => row(s, sub(s));
   const favs = starred(); // 즐겨찾기: 별을 빼도 이 화면을 나갈 때까지 줄을 남김(바로 다시 누를 수 있게)
   const isFav = id => favs.some(f => f.id === id);
-  const favRow = s => (PT.has(s.id) ? ptRow(PT.get(s.id)) : mine.has(s.id) ? mineRow(mine.get(s.id)) : stRow(s));
+  const blkRow = s => { const b = BLK.get(s.id), p = RAW_PT.get(s.id); // 문구초안 1절: 막힌 곳은 구분·구역·시군, 두 곳은 짧은 글(예보 거리 줄 대신)
+    return row(s, b ? `${SIGN(b.ban)}<span>막힌 곳 · <strong>${blockLv(b)}</strong> · ${esc(b.zone)} · ${esc(siGun(p ? p[9] : ''))}</span>` : `${SIGN(false)}<span>목록에서 뺀 곳 · 출입이 제한됐을 수 있어</span>`, `blk-sub${b && b.ban ? '' : ' warn'}`); };
+  const favRow = s => (BLK.has(s.id) || OFF_TX[s.id] ? blkRow(s) : PT.has(s.id) ? ptRow(PT.get(s.id)) : mine.has(s.id) ? mineRow(mine.get(s.id)) : stRow(s));
   // 즐겨찾기 지역 나눔(사용자 "즐겨찾기도 지역별로 나눌수있게", 12-13): 목록 탭과 같은 지역·순서
   const REG = Object.keys(Lib.REGIONS), stReg = west.map(w => [w.region, w.lat, w.lon]);
   const regionOf = s => (PT.has(s.id) ? PT.get(s.id)[2] : (west.find(w => w.id === s.id) || {}).region
@@ -648,15 +910,18 @@ async function viewSpotAdd() {
       <div id="pk-box" hidden style="padding:0 16px">
         <button type="button" class="btn" id="pk-here">${ICON('pin')}지금 위치</button>
         <div class="map pick" id="pk-m" aria-label="출조지 고르는 지도"></div>
+        <div id="pk-warn"></div>
+        <p class="note" id="pk-port">${PORT_PICK}</p>
+        ${BLK_KEY('다르게 보이는 점은 막힌 곳이야. 표시가 없다고 낚시해도 되는 곳은 아니야.')}
         <p class="note pt-n">${SAFE_MAP}</p>
-        <p class="hint" id="pk-ll">점은 공공 낚시 포인트야(누르면 이름). 방파제처럼 목록에 없는 곳은 지도를 눌러 찍어.</p>
+        <p class="hint pk-ll" id="pk-ll">점은 공공 낚시 포인트야(누르면 이름). 방파제처럼 목록에 없는 곳은 지도를 눌러 찍어.</p>
         <div class="addrow"><label for="pk-kind" class="sr" style="position:absolute;left:-9999px">구분</label><select class="fc-sel" id="pk-kind">${KINDS.map(k => `<option>${k}</option>`).join('')}</select><label for="pk-name" class="sr" style="position:absolute;left:-9999px">출조지 이름</label><input class="in" id="pk-name" maxlength="40" placeholder="이름 (예: 오천항 방파제)"><button class="btn pri" id="pk-add">넣기</button></div>
       </div>
       <div id="sp-box"${spOpen ? '' : ' hidden'}>
         <div class="search"><label for="sp-q" class="sr" style="position:absolute;left:-9999px">포인트·섬·항구 이름 찾기</label><input class="in" id="sp-q" type="search" placeholder="포인트·섬·항구 이름 찾기" autocomplete="off"></div>
         <div class="tabs" role="group" aria-label="지역">${Object.keys(Lib.REGIONS).map(r => `<button class="tab" data-r="${r}" aria-pressed="${r === spTab}">${r}</button>`).join('')}</div>
         <div class="kinds" role="group" aria-label="구분">${['전부', '갯바위', '선상', '항구·섬'].map(k => `<button class="kind" data-k="${k}" aria-pressed="${k === spKind}">${k}</button>`).join('')}</div>
-        <p class="note">${SAFE_PT}</p>
+        ${SAFE_FOLD()}
         <div id="sp-rows"></div>
       </div>
       <div class="sec-t">즐겨찾기<small id="fav-n"></small></div>
@@ -667,7 +932,7 @@ async function viewSpotAdd() {
     const by = new Map();
     for (const s of favs) { const r = regionOf(s); by.set(r, [...(by.get(r) || []), s]); }
     const regs = [...by.keys()].sort((a, b) => (REG.indexOf(a) + 1 || 99) - (REG.indexOf(b) + 1 || 99));
-    $('#fav').innerHTML = favs.length ? (favs.some(s => PT.has(s.id) || PT_OFF.has(s.id)) ? `<p class="note" style="padding-top:0">${SAFE_PT}</p>` : '') + regs.map(r => `<div class="fav-r">${esc(r)}</div><div class="card">${by.get(r).map(favRow).join('')}</div>`).join('')
+    $('#fav').innerHTML = favs.length ? (favs.some(s => BLK.has(s.id) || OFF_TX[s.id]) ? '<p class="top-note">막혔거나 확인이 필요한 곳도 저장한 건 지우지 않았어. 홈과 비교에는 안 나와.</p>' : '') + (favs.some(s => PT.has(s.id) || PT_OFF.has(s.id)) ? SAFE_FOLD() : '') + regs.map(r => `<div class="fav-r">${esc(r)}</div><div class="card">${by.get(r).map(favRow).join('')}</div>`).join('')
       : '<div class="empty">아직 즐겨찾기가 없어.<br>지도에 새 자리를 찍거나 목록에서 ☆를 누르면 여기에 모여.</div>';
     favN();
   };
@@ -679,7 +944,12 @@ async function viewSpotAdd() {
       const l = [...[...mine.values()].filter(s => s.name.includes(q)).map(mineRow),
         ...PTS.filter(p => p[4].includes(q) || p[3].includes(q) || p[9].includes(q) || siGun(p[9]).includes(q)).map(p => row(ptSpot(p), `${siGun(p[9])} · ${ptSub(p)}`)),
         ...west.filter(s => s.name.includes(q) || s.region.includes(q)).map(s => row(s, `${s.region} · ${sub(s)}`))];
-      h = `<div class="sec-t">찾은 곳 ${l.length}</div>${l.length ? `<div class="card">${l.slice(0, 100).join('')}</div>${l.length > 100 ? '<p class="note">100곳까지만 보여. 이름을 더 넣어 좁혀 줘.</p>' : ''}` : '<div class="empty">그 이름은 목록에 없어. 위 \'지도에 찍기\'로 넣어 줘.</div>'}`;
+      // 막힌 43곳: 이름·묶음·시군·구역 이름으로 찾고 100줄 자르기 전에 따로 냄. ☆ 없이 구분·구역·시군(기능저장_제약.md 5절 5~7, 문구초안 1절)
+      const hit = [...BLK].map(([id, b]) => [RAW_PT.get(id), b]).filter(([p, b]) => p && [p[4], p[3], p[9], siGun(p[9]), b.zone].some(x => x.includes(q)));
+      const zs = new Map(); for (const x of hit) zs.set(x[1].zone, [...(zs.get(x[1].zone) || []), x]); // 구역마다 한 줄, 펴면 이유·벌칙·근거(2차 3a·3b)
+      const bl = [...zs.values()].map(g => { const b = g[0][1]; return `<details class="blk-why zrow${b.ban ? '' : ' warn'}"><summary>${SIGN(b.ban)}<span>${esc(b.zone)} <strong>· ${blockLv(b)}</strong><small>${esc([siGun(g[0][0][9]), ...g.map(x => x[0][4])].join(' · '))}</small></span>${ICON('right')}</summary>${whyHtml(b)}</details>`; });
+      h = (hit.length ? `<div class="sec-t">막힌 곳 ${hit.length}</div><div class="zones">${bl.join('')}</div>` : '')
+        + (l.length || !hit.length ? `<div class="sec-t">찾은 곳 ${l.length}</div>${l.length ? `<div class="card">${l.slice(0, 100).join('')}</div>${l.length > 100 ? '<p class="note">100곳까지만 보여. 이름을 더 넣어 좁혀 줘.</p>' : ''}` : '<div class="empty">그 이름은 목록에 없어. 위 \'지도에 찍기\'로 넣어 줘.</div>'}` : ''); // 막힌 곳만 찾았으면 '지도에 찍기' 권하는 글을 안 띄움(막힌 곳을 직접 찍으라는 말이 됨)
     } else {
       const rest = [...mine.values()].filter(s => !isFav(s.id)); // 즐겨찾기에 있는 내 포인트는 위에만
       if (rest.length) h += `<div class="sec-t">내 포인트</div><div class="card">${rest.map(mineRow).join('')}</div>`;
@@ -701,6 +971,7 @@ async function viewSpotAdd() {
     if (!b) return;
     const id = b.dataset.id, s = find(id);
     if (!s) return;
+    if ((BLK.has(id) || OFF_TX[id]) && starred().some(x => x.id === id) && !confirm('이곳은 별표를 빼고 나가면 다시 못 넣어. 뺄까?')) return; // 막힌 곳은 다시 못 넣음(문구초안 1절)
     const on = toggleStar(id, s);
     if (on && !isFav(id)) {
       favs.push(s); drawFav();
@@ -723,15 +994,18 @@ async function viewSpotAdd() {
   if (spOpen) draw();
   $('#back').onclick = () => goBack('#/sp');
   // 지도에서 찍기. 공공 포인트는 점으로(누르면 이름·자세히)
-  let pm = null, pin = null, ll = null;
-  const put = p => { ll = { lat: +p.lat.toFixed(5), lon: +p.lng.toFixed(5) }; pin.setLatLng(p).addTo(pm); $('#pk-ll').textContent = `${ll.lat}, ${ll.lon} · ${sub(ll)}`; };
+  let pm = null, pin = null, ll = null, blk = null;
+  const put = p => { ll = { lat: +p.lat.toFixed(5), lon: +p.lng.toFixed(5) }; pin.setLatLng(p).addTo(pm); $('#pk-ll').textContent = `${ll.lat}, ${ll.lon} · ${sub(ll)}`; $('#pk-warn').innerHTML = nearNote(ll.lat, ll.lon); blk?.place(); }; // 이름표가 핀을 피해 다시 자리 잡음
+  const portTx = () => { $('#pk-port').hidden = !['방파제', '선착장'].includes($('#pk-kind').value); }; // 어항 문구는 방파제·선착장일 때만(문구초안 2절)
+  $('#pk-kind').onchange = portTx; portTx();
   $('#pk-map').onclick = () => {
     const open = $('#pk-box').hidden;
     $('#pk-box').hidden = !open; $('#pk-map').setAttribute('aria-expanded', open);
     if (!open || pm) return;
     pm = baseMap($('#pk-m')).setView(trips[0] ? [trips[0].lat, trips[0].lon] : [36.5, 126.4], trips[0] ? 11 : 8);
     ptLayer().addTo(pm);
-    pin = spotPin();
+    pin = spotPin().setZIndexOffset(2000); // 핀이 막힌 표시보다 위
+    blk = blockLayer(pm, { onPick: put }); // 막힌 표시를 눌러도 그 자리에 핀(알림이 뜸)
     pm.on('click', e => put(e.latlng));
     pin.on('dragend', () => put(pin.getLatLng()));
   };
@@ -757,7 +1031,7 @@ async function viewSpotAdd() {
   };
 }
 // 이 자리 내 기록: 위치가 있는 기록마다 0.5km 안에서 가장 가까운 곳(공공 포인트·내 출조지·예보지점) 하나에만 붙임. 기록한 장소 이름(p:)은 이름이 같아도 붙임
-const spotCands = () => [...PTS.map(q => [q[0], q[4], q[10], q[11]]), ...[...mySpots(), ...Lib.coastSpots()].map(x => [x.id, x.name, x.lat, x.lon])]; // 좌표는 맨 뒤 두 칸(Lib.nearest), 보는 화면과 상관없이 같은 후보
+const spotCands = () => [...PT_CAND.map(q =>[q[0], q[4], q[10], q[11]]), ...[...mySpots(), ...Lib.coastSpots()].map(x => [x.id, x.name, x.lat, x.lon])]; // 좌표는 맨 뒤 두 칸(Lib.nearest), 보는 화면과 상관없이 같은 후보
 const spotHere = (t, cands = spotCands()) => {
   const n = t.lat != null && Lib.nearest(cands, t.lat, t.lon);
   if (!n || n.dist > 0.5) return null;
@@ -787,11 +1061,15 @@ function infoHtml(p, s, i) {
     : r('구분', esc(s.kind || '')) + r('수심·바닥', esc([s.depth, s.bottom].filter(Boolean).join(' · '))) + r('좋은 물때', tideV) + r('메모', esc(s.memo || '').replace(/\n/g, '<br>'));
   return rows ? `<div class="pinfo">${rows}</div>` : '';
 }
-// 출조지 id → {id,name,lat,lon}: 내 출조지 → 공공 포인트 → 예보지점 → 기록한 장소(p:)
+// 출조지 id → {id,name,lat,lon}: 내 출조지 → 공공 포인트(막힌 43곳 포함) → 예보지점 → 구굴도 둘 → 기록한 장소(p:)
 function findSpot(id, trips) {
-  const p = PT.get(id), s = mySpots().find(x => x.id === id) || (p && ptSpot(p)) || Lib.coastSpots().find(x => x.id === id);
-  if (s || !id.startsWith('p:')) return s;
-  const ts = trips.filter(x => x.place === id.slice(2) && x.lat != null).sort((a, b) => b.date.localeCompare(a.date)), cands = spotCands();
+  const p = PT.get(id) || (BLK.has(id) && RAW_PT.get(id)), s = mySpots().find(x => x.id === id) || (p && ptSpot(p)) || Lib.coastSpots().find(x => x.id === id);
+  if (s) return s;
+  const cands = spotCands();
+  // 구굴도 둘: 즐겨찾기했거나(위 mySpots) 그곳에 붙고 이름까지 같은 기록이 있을 때만(2절, placeId와 같은 기준)
+  if (OFF_TX[id]) return RAW_PT.has(id) && trips.some(t => placeId(t, cands) === id) ? ptSpot(RAW_PT.get(id)) : undefined;
+  if (!id.startsWith('p:')) return s;
+  const ts = trips.filter(x => x.place === id.slice(2) && x.lat != null).sort((a, b) => b.date.localeCompare(a.date));
   const t = ts.find(x => placeId(x, cands) === id) || ts[0]; // 출조지 고르기 목록의 좌표와 같은 기록
   return t && { id, name: t.place, lat: t.lat, lon: t.lon };
 }
@@ -800,12 +1078,14 @@ async function viewSpot(rawId) {
   const id = decodeURIComponent(rawId), p = PT.get(id), trips = await DB.all('trips');
   const s = findSpot(id, trips);
   if (!s) { location.replace('#/sp'); return; }
+  if (BLK.has(id) || OFF_TX[id]) return viewBlocked(id, s, trips);
   const editable = !p && /^[mp]:/.test(id); // 내가 찍은 곳·기록한 장소: 정보를 내가 적음
   const days = spDays(() => viewSpot(rawId)), date = spDate, on = () => starred().some(x => x.id === id);
   app.innerHTML = `
     ${bar(esc(s.name), `<button class="ib" id="back" aria-label="출조지 비교로">${ICON('left')}</button>`, `<button class="ib star-h" id="star" aria-pressed="${on()}" aria-label="내 출조지에 ${on() ? '넣음' : '넣기'}">${on() ? '★' : '☆'}</button>`)}
     ${days.html}
-    <main class="folio place-detail">${p ? `<section class="safe" aria-label="가기 전에 확인할 것"><b>가기 전에 확인해</b>${safeUl(p[1] === '선상' ? '2023년 말' : '2022년 말')}</section>` : `<p class="note">${editable ? '' : PT_OFF.has(id) ? SAFE_OFF : SAFE_ST}${SAFE_FC} <a href="#/info">전체 안내</a></p>`}
+    <main class="folio place-detail">${p ? `<section class="safe" aria-label="가기 전에 확인할 것"><b>가기 전에 확인해</b>${safeUl(p[1] === '선상' ? '2023년 말' : '2022년 말')}</section>` : `<p class="note">${editable ? '' : PT_OFF.has(id) ? esc(offNote(id)) : SAFE_ST}${SAFE_FC} <a href="#/info">전체 안내</a></p>${!editable && !PT_OFF.has(id) ? `<p class="note">${PORT_ALL}</p>` : ''}`}
+    ${editable ? nearNote(s.lat, s.lon) /* 5절 9: 내가 찍은 곳(m:)·기록한 장소(p:)만, 예보·입질보다 위. 보통 포인트는 0.5km 안이어도 안 붙임(6절) */ : ''}
     <div id="sp-one" aria-live="polite"><p class="note">불러오는 중…</p></div></main>`;
   $('#back').onclick = () => goBack('#/sp');
   $('#star').onclick = () => {
@@ -872,6 +1152,23 @@ async function viewSpot(rawId) {
   };
 }
 
+// 막힌 곳 자리 화면(기능저장_제약.md 5절 4, 승인 시안 2차_수정/places.js '5c'): 구역·이유와 내 기록만. ☆ 넣기·예보·물때·기록 단추·[홈에서 보기] 없음
+// ★는 저장한 사람에게만 보이고 빼기 전에 물음(나가면 단추가 없어져 다시 못 넣음). 구굴도 둘은 OFF_TX 글이 단추 없이 바로(5절 12 표)
+function viewBlocked(id, s, trips) {
+  const b = BLK.get(id), on = () => starred().some(x => x.id === id);
+  app.innerHTML = `
+    ${bar(esc(s.name), `<button class="ib" id="back" aria-label="뒤로">${ICON('left')}</button>`, on() ? '<button class="ib star-h" id="star" aria-pressed="true" aria-label="내 출조지에 넣음">★</button>' : undefined)}
+    <main class="folio place-detail blk-spot">${b ? `<details class="blk-why${b.ban ? '' : ' warn'}" open><summary>${zoneLine(b)}${ICON('right')}</summary>${whyHtml(b)}</details>` : `<p class="blk-off">${esc(OFF_TX[id])}</p>`}
+    ${(ts => ts.length ? recsHtml(ts) : '')(spotTrips(s, trips))}</main>`; // 기록 단추가 없어 빈 글("아래 단추로…")은 안 냄
+  $('#back').onclick = () => goBack('#/sp');
+  if ($('#star')) $('#star').onclick = () => {
+    if (on() && !confirm('이곳은 별표를 빼고 나가면 다시 못 넣어. 뺄까?')) return;
+    toggleStar(id, s);
+    $('#star').setAttribute('aria-pressed', on()); $('#star').textContent = on() ? '★' : '☆'; $('#star').setAttribute('aria-label', `내 출조지에 ${on() ? '넣음' : '넣기'}`);
+    toast(on() ? '내 출조지에 넣었어.' : '내 출조지에서 뺐어.');
+  };
+}
+
 // ── 출조 상세 ──
 async function viewTrip(id, shared = false) { // shared: 받은 기록(읽기 전용, 날씨를 새로 가져오지 않음)
   const t = await DB.get(shared ? 'shared' : 'trips', id);
@@ -907,6 +1204,7 @@ async function viewTrip(id, shared = false) { // shared: 받은 기록(읽기 �
         ${photos.length ? `<div class="pwrap"><div class="photos" aria-label="조과 사진 ${photos.length}장">
           ${photos.map((p, i) => `<img src="${objUrl(p.blob)}" alt="조과 사진 ${i + 1}" loading="lazy">`).join('')}
         </div>${photos.length > 1 ? `<span class="pcount" aria-hidden="true">옆으로 넘기기 · ${photos.length}장</span>` : ''}</div>` : ''}
+        ${exact ? nearNote(t.lat, t.lon, { keep: '기록은 그대로 있어.', tx: !!OFF_TX[placeId(t, spotCands())] }) /* 5절 9·12: 흐린 위치는 1~2km 달라 안 잼, 입질·예보보다 위. 구굴도 둘에 붙고 이름 같은 기록은 이유 칸이 OFF_TX */ : ''}
         <div class="head">
           <h2>${esc(t.place || '장소 없음')}${t.blurred ? ' 근처' : ''}${isPlan(t) ? ' <span class="chip plan">예정</span>' : ''}</h2>
           <p>${t.start ? tspan(t, ' – ') : '시간 없음'}${exact ? ` · ${t.lat.toFixed(4)}, ${t.lon.toFixed(4)}` : ''}</p>
@@ -1051,7 +1349,7 @@ async function viewEdit(id, presetDate, pre, at, draft) { // pre: 타임라인 �
     <main class="record-page">
       <form id="f" class="record" novalidate>
         ${nbox}
-        <div class="record-where"></div>
+        <div class="record-where"></div><div id="loc-warn-m"></div>
         <div class="f dt-f" data-field="date"><label for="date">출조 날짜</label>
           <div class="dt-row"><input class="in" type="date" id="date" required><span class="dwd" id="dwd"></span></div>
           <div class="qpick" id="qday" role="group" aria-label="날짜 빨리 고르기">${qDays.map(([d, l]) => `<button type="button" data-d="${d}">${l}</button>`).join('')}</div></div>
@@ -1065,7 +1363,7 @@ async function viewEdit(id, presetDate, pre, at, draft) { // pre: 타임라인 �
           ${qPlaces.length ? `<div class="qpick" id="qplace" role="group" aria-label="내 출조지에서 고르기">${qPlaces.map(p => `<button type="button" data-p="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
           <div class="locline"><p class="hint" id="loc"></p><button type="button" class="lnk" id="noloc">위치 지우기</button></div>
           <div class="locrow"><button type="button" class="btn" id="here">${ICON('pin')}지금 위치</button><button type="button" class="btn" id="pickmap" aria-expanded="false" aria-controls="pickbox">지도에서 찍기</button></div>
-          <div id="pickbox" hidden><div class="map pick" id="pmap" aria-label="위치 고르는 지도"></div><p class="hint">지도를 누르거나 핀을 끌어서 위치를 정해.</p></div>
+          <div id="pickbox" hidden><div class="map pick" id="pmap" aria-label="위치 고르는 지도"></div><p class="hint" id="pm-hint">지도를 누르거나 핀을 끌어서 위치를 정해.</p></div><div id="loc-warn"></div>
         </div>
         <div id="catch-f" aria-label="조과"></div>
         <div id="record-zero"><span>조과 없이 기록</span><label class="toggle"><input type="checkbox" id="skunk">꽝</label></div>
@@ -1125,6 +1423,10 @@ async function viewEdit(id, presetDate, pre, at, draft) { // pre: 타임라인 �
       : `위치 들어감 (${locSrc})${locSrc === '저장된 위치' ? '' : ' · 저장하면 그날 날씨·바다 정보가 채워져.'}`;
     $('#loc').classList.toggle('ok', t.lat != null);
     $('#noloc').hidden = t.lat == null;
+    // 막힌 곳 0.5km 안 알림(5절 9): 사진·지금 위치·지도·장소 이름·타임라인·저장된 위치가 다 여기를 거침. 저장은 안 막음, 위치를 지우면 사라짐
+    $('#loc-warn').innerHTML = t.lat == null ? '' : nearNote(t.lat, t.lon, { keep: '기록은 그대로 저장돼.' });
+    $('#loc-warn-m').innerHTML = t.lat == null ? '' : nearNote(t.lat, t.lon, { keep: '기록은 그대로 저장돼.' }); // 본 화면에도(2차 4c): 창을 안 열고 들어온 위치도 보이게
+    $('#pm-hint').hidden = !!$('#loc-warn').innerHTML; // 시안 4b: 알림이 지도 밑 안내 줄 자리에 들어감
     if (pickMap) t.lat != null ? pickPin.setLatLng([t.lat, t.lon]).addTo(pickMap) : pickPin.remove();
     // 지금 위치·사진·장소로 넣으면 펼친 지도도 그 자리로 옮김(지도에서 직접 찍은 건 화면을 그대로 둠)
     if (pickMap && t.lat != null && locSrc !== '지도' && !$('#pickbox').hidden) pickMap.setView([t.lat, t.lon], Math.max(pickMap.getZoom(), 15));
@@ -1132,7 +1434,7 @@ async function viewEdit(id, presetDate, pre, at, draft) { // pre: 타임라인 �
   const setLoc = (lat, lon, src) => {
     t.lat = lat; t.lon = lon; locSrc = src; namedFrom = ''; noLoc = false; showLoc();
     if (!touched.has('place') && !$('#place').value) { // 0.5km 안에 포인트(내가 찍은 곳·공공)가 있으면 그 이름, 없으면 1.5km 안 예전 기록의 장소 이름
-      const pt = Lib.nearest([...mySpots().filter(s => s.id.startsWith('m:')).map(s => [s.name, s.lat, s.lon]), ...PTS.map(p => [p[4], p[10], p[11]])], lat, lon);
+      const pt = Lib.nearest([...mySpots().filter(s => s.id.startsWith('m:')).map(s => [s.name, s.lat, s.lon]), ...PT_NAME.map(p => [p[4], p[10], p[11]])], lat, lon);
       const near = allTrips.filter(x => x.lat != null && x.place).map(x => [Lib.distKm(x, t), x.place]).sort((a, b) => a[0] - b[0])[0];
       if (pt && pt.dist <= 0.5) $('#place').value = pt.row[0];
       else if (near && near[0] < 1.5) $('#place').value = near[1];
@@ -1615,4 +1917,10 @@ async function route() {
   top.disconnect();
 }
 addEventListener('hashchange', () => { inApp = true; route(); });
+// 막힌 곳 알림의 [이유 보기]: 화면을 옮기지 않고 그 자리에서 엶(5절 10, 시안 blocks.js wireNotice)
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.notice .why'), d = btn && document.getElementById(btn.getAttribute('aria-controls'));
+  if (!d) return;
+  const open = d.hidden; d.hidden = !open; btn.setAttribute('aria-expanded', open); btn.firstChild.textContent = open ? '접기' : '이유 보기';
+});
 route();
