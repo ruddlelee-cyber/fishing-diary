@@ -335,7 +335,7 @@
       const d = days.get(date) || { date, mul: String(it.tdlvHrCn || ''), sp: new Map() };
       const name = it.seafsTgfshNm && it.seafsTgfshNm !== '-' ? String(it.seafsTgfshNm).slice(0, 20) : '전체';
       const s = d.sp.get(name) || { name, am: '', pm: '' };
-      // 사흘째부터는 오전·오후 대신 '일'(하루 전체) 한 값이 옴(12-12 확인). am 칸에 두고, 화면엔 오전이라 쓰지 않음(lvRow)
+      // 사흘째부터는 오전·오후 대신 '일'(하루 전체) 한 값이 옴(12-12 확인). am 칸에 두고, 화면엔 오전이라 쓰지 않음(lvTile)
       s[it.predcNoonSeCd === '오후' ? 'pm' : 'am'] = String(it.totalIndex || '').slice(0, 10);
       d.sp.set(name, s);
       days.set(date, d);
@@ -405,6 +405,8 @@
     windDir: at(day.wind_direction_10m, h) == null ? null : windDir(day.wind_direction_10m[h]), wave: at(day.wave_height, h), sst: at(day.sea_surface_temperature, h) }));
   // 그날 어종 중 오전·오후 높은 단계가 가장 높은 어종 하나(같으면 앞 순서) → { s, v }
   const bestFish = sp => (sp || []).reduce((b, s) => { const v = Math.max(fishLevel(s.am), fishLevel(s.pm)); return !b || v > b.v ? { s, v } : b; }, null);
+  // 어종별 칸 순서(사용자 "공공 단계 그대로 어종별 칸으로 보여 줘", 12-25): 오전·오후 중 높은 단계 순, 같으면 받은 순서(sort는 안정 정렬)
+  const sortSp = sp => [...(sp || [])].sort((x, y) => Math.max(fishLevel(y.am), fishLevel(y.pm)) - Math.max(fishLevel(x.am), fishLevel(x.pm)));
   // 비교 화면 종합 1등: rows는 곳마다 [바람, 파고, 수온, 입질]. 항목마다 순위(같은 값은 같은 순위)를 더해 합이 가장 작은 곳.
   // 한 곳이라도 빈 항목은 다 같이 빼고(used에 안 들어감), 두 곳 미만이거나 쓸 항목이 없으면 top은 빈 배열.
   const overallTop = rows => {
@@ -558,8 +560,41 @@
     ["선상","인천항서측(24km)",37.3578,126.375],["선상","임원항동북동(10km)",37.267,129.45],["선상","척포항남남서(25km)",34.5504,128.3339],["선상","척포항남남동(24km)",34.563,128.533],
     ["선상","하리항남서(14km)",35.0104,129.0445]];
   // </stations>
+  // 바다낚시지수 '기타어종'에 드는 물고기(API엔 없음): 국립해양조사원 누리집 바다낚시지수 화면 목록을 2026-12-25에 원문 그대로 옮김.
+  // 공공누리 표시가 없는 자료라 출처를 따로 밝히고, 기관이 빼 달라면 뺌(조사/17_기타어종_목록_법률확인.md). 다시 모을 땐 손으로 드물게(자동 수집 금지)
+  const ETC_FISH = {
+    '거제도': '부시리,광어,전갱이,고등어,망상어,학공치,무늬오징어,갑오징어,갈치,도다리,가자미,숭어,꼴뚜기,붕장어,한치,보리멸,청어',
+    '신시도': '광어,고등어,갑오징어,갈치,쥐노래미,도다리,숭어,꼴뚜기,노래미,삼치,붕장어,쭈꾸미,보리멸',
+    '서귀포': '무늬오징어,한치,부시리', '성산포': '무늬오징어,독가시치',
+    '연도': '혹돔,전갱이,고등어,학공치,무늬오징어,갑오징어,갈치',
+    '욕지도': '전갱이,고등어,망상어,복어,학공치,무늬오징어,갑오징어,갈치',
+    '추자도': '부시리,혹돔,쥐치,학공치',
+    '울산': '부시리,광어,전갱이,방어,고등어,망상어,학공치,무늬오징어,갑오징어,도다리,숭어,노래미,삼치,보리멸,참문어,황어',
+    '울진 후정': '광어,고등어,망상어,학공치,무늬오징어,가자미,보리멸',
+    '가거도': '붕장어,부시리,방어,노래미,숭어,도다리,쭈구미,민어,보구치,수조기',
+    '국화도': '광어,고등어,갑오징어,도다리,숭어,노래미,삼치,붕장어,쭈꾸미',
+    '상왕등도': '광어,삼치,부시리,노래미,붕장어,보리멸,학공치,갑오징어,숭어,쭈꾸미,도다리,갈치',
+    '신지도': '학공치,숭어,노래미', '하조도': '노래미,숭어,도다리,쭈구미,민어,보구치,수조기',
+    '상태도': '붕장어,부시리,방어,망둥어,도다리,숭어,노래미,쭈꾸미,갈치',
+    '어청도': '부시리,광어,노래미,삼치', '거문도': '숭어,붕장어,갑오징어,노래미,쭈꾸미,학공치',
+    '포항': '광어,전갱이,방어,고등어,망상어,학공치,무늬오징어,갑오징어,도다리,가자미,삼치,붕장어,보리멸',
+    '후포': '광어,전갱이,망상어,학공치,무늬오징어,갑오징어,가자미,꼴뚜기,보리멸',
+    '영흥도': '학공치,도다리,숭어,노래미,삼치,붕장어,쭈꾸미,망둥어',
+    '모항항': '광어,학공치,갑오징어,도다리,숭어,노래미,삼치,붕장어,쭈꾸미,대구',
+    '방포항': '광어,학공치,도다리,숭어,노래미,붕장어,쭈꾸미,망둥어',
+    '외옹치항': '망상어,황어,쥐노래미,학공치,도다리,도루묵,보리멸,무늬오징어,부시리,붕장어,삼치,광어,고등어,임연수어',
+    '아야진항': '망상어,황어,쥐노래미,학공치,도다리,도루묵,보리멸,무늬오징어,부시리,붕장어,삼치,광어,고등어,임연수어',
+    '김녕': '광어,무늬오징어,쥐노래미,숭어',
+    '부산동부': '광어,전갱이,망상어,학공치,무늬오징어,갈치,도다리,숭어,꼴뚜기,노래미,삼치,붕장어,보리멸,양태',
+    '부산서부': '전갱이,학공치,무늬오징어,갈치,도다리,노래미,삼치',
+    '부산남부': '전갱이,방어,고등어,갈치,도다리,숭어,노래미,삼치,보리멸,참문어',
+    '울릉도': '부시리,방어', '계마항': '노래미,숭어,붕장어,쭈꾸미,꽃게',
+    '비금도': '붕장어,부시리,방어,망둥어,도다리,숭어,노래미,쭈꾸미,갈치',
+    '비양도': '무늬오징어,삼치,방어',
+    '대진항': '학공치,망상어,황어,도다리,쥐노래미,성대,광어,붕장어,고등어,무늬오징어,방어,삼치',
+    '남애항': '학공치,망상어,황어,도다리,쥐노래미,광어,고등어,무늬오징어,방어,삼치,망상어' };
 
   const Lib = { lunarDay, mulIndex, mulddae, dayNum, dateOf, readExif, exifTime, windDir, wxText, tideExtremes, hhmm, toHour, fishSpan, summarize, similarTrips, distKm, timelineVisits, tripCandidates, okId, cleanTrip, blurPoint, shareTrip, readShare, backupShared,
-    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, overallTop, cleanSpot, tideWindows, monthSum, placeSums, monthsTo };
+    khoaItems, fishLevel, fishDays, tideHL, nearest, TIDE_STN, FISH_PTS, ETC_FISH, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, sortSp, overallTop, cleanSpot, tideWindows, monthSum, placeSums, monthsTo };
   if (typeof module !== 'undefined') module.exports = Lib; else root.Lib = Lib;
 })(this);

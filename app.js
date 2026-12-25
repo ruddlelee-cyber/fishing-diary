@@ -134,6 +134,7 @@ function viewInfo() {
         <li>만조·간조: ${SRC_TIDE}. 인증키가 없으면 위 모델 조위에서 찾은 값이야.</li>
         <li>입질: ${SRC_FISH}. 오전·오후 중 높은 쪽을 골라 보여 줘.</li>
         <li>조석예보와 바다낚시지수는 국립해양조사원이 값을 받은 해(올해는 ${new Date().getFullYear()}년)에 작성해 공공누리 1유형으로 개방한 자료야. 공공데이터포털에서 무료로 받을 수 있어.</li>
+        <li>기타어종에 드는 물고기: 국립해양조사원 누리집 ${ext('https://www.khoa.go.kr/khoa/lifeforecast/sub5.do', '바다낚시지수(갯바위) 화면')}의 지점별 목록을 2026-12-25에 원문 그대로 옮긴 거야. 위 공공데이터포털 자료가 아니고, 공공누리 표시가 없는 자료야.</li>
         <li>${PT_SRC}</li>
         <li>물때: 음력으로 계산한 서해 7물때식(음력 8·23일 조금)</li>
         <li>지도: © ${ext('https://www.openstreetmap.org/copyright', 'OpenStreetMap')} contributors(ODbL), ${ext('https://leafletjs.com/', 'Leaflet')}(BSD-2)</li>
@@ -249,13 +250,19 @@ async function ensureKhoa(t) {
   const at = { date: t.date, lat: t.lat, lon: t.lon }, add = { ...(t.tideK && { tideK: t.tideK }), ...(t.fish && { fish: t.fish }) };
   return !!await DB.patch('trips', t.id, x => (sameSpot(x, at) ? Object.assign(x, add) : null)); // 그사이 지웠거나 날짜·자리를 바꿨으면 안 씀
 }
-// 지수 한 줄: 오전·오후 중 높은 쪽 단계(% 대신 단계). 둘이 다르면 높은 때를 붙임. 화면 읽기에는 둘 다 읽어 줌
-function lvRow(s) {
+// 어종 칸(사용자 "공공 단계 그대로 어종별 칸으로 보여 줘", 12-25): 이름 / 단계(오전·오후 중 높은 쪽, 다르면 때) / 5칸 / 기타어종이면 '여러 어종 묶음'
+function lvTile(s) {
   const a = Lib.fishLevel(s.am), p = Lib.fishLevel(s.pm), v = Math.max(a, p);
-  const tx = s.am && s.pm && s.am !== s.pm ? `${p > a ? s.pm : s.am}(${p > a ? '오후' : '오전'})` : s.am || s.pm || '—';
-  const say = s.am && s.pm && s.am !== s.pm ? `${s.name} 오전 ${s.am}, 오후 ${s.pm}` : `${s.name} ${tx}`;
-  return `<div class="lv${v >= 4 ? ' hi' : ''}" role="group" aria-label="${esc(say)}"><span class="nm" aria-hidden="true">${esc(s.name)}</span><span class="bars" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i${i <= v ? ' class="on"' : ''}></i>`).join('')}</span><span class="tx" aria-hidden="true">${esc(tx)}</span></div>`;
+  const diff = s.am && s.pm && s.am !== s.pm;
+  const tx = diff ? (p > a ? s.pm : s.am) : s.am || s.pm || '—';
+  const say = diff ? `${s.name} 오전 ${s.am}, 오후 ${s.pm}` : `${s.name} ${tx}`;
+  const etc = s.name === '기타어종';
+  return `<div class="spt${v >= 4 ? ' hi' : ''}" role="group" aria-label="${esc(say)}${etc ? ', 여러 어종 묶음' : ''}"><div class="top" aria-hidden="true"><small>${esc(s.name)}</small><b>${esc(tx)}</b></div><div class="bot" aria-hidden="true"><span class="meter">${[1, 2, 3, 4, 5].map(i => `<i${i <= v ? ' class="on"' : ''}></i>`).join('')}</span>${diff ? `<em>${p > a ? '오후' : '오전'}</em>` : ''}</div>${etc ? '<span class="sub" aria-hidden="true">여러 어종 묶음</span>' : ''}</div>`;
 }
+const spTiles = sp => `<div class="sp-tiles">${Lib.sortSp(sp).map(lvTile).join('')}</div>`;
+// 기타어종에 드는 물고기(사용자 "기타어종도 어종이 보고싶은데 없어"·"좋아 반영해", 12-25): 기타어종 줄이 있을 때만 막대 아래 한 번, '예보 출처와 기준'과 같은 접기
+const etcFish = (point, sp) => sp.some(s => s.name === '기타어종') && Object.hasOwn(Lib.ETC_FISH, point)
+  ? `<details class="sea-source"><summary>기타어종에 드는 물고기</summary><span class="etc-why">이 물고기들은 따로 나누지 않고 한 단계로 예보해.</span>${esc(Lib.ETC_FISH[point].split(',').join(' · '))}<br>${esc(point)} 갯바위 지점 기준 · 국립해양조사원 누리집 목록(2026-12-25 기준)</details>` : '';
 // 달력의 입질 예보 지점: 맨 위 내 출조지(즐겨찾기 전부, 사용자 "여기 목록에 내가 추가한포인트도 보이게", ⑥-J 12-13) → 갯바위 지점(선상 뺌)
 // 내 출조지는 가장 가까운 갯바위 지점 예보를 씀(40km 넘으면 출조지 비교처럼 안 붙임). 고른 곳, 없으면 마지막 출조 장소에서 가장 가까운 지점, 그다음 첫 즐겨찾기
 function fcPoints(trips) {
@@ -292,7 +299,8 @@ async function fillFc(trips) {
   }
   const days = r.days.filter(d => d.date >= todayStr());
   if (!days.length) { body.innerHTML = '<p>이 지점 예보가 아직 없어.</p>'; return; }
-  body.innerHTML = (fcAll ? days : days.slice(0, 3)).map(d => `<div class="fc-row"><div class="fc-day"><b>${+d.date.slice(8)}</b> ${wdOf(d.date)}<small>${Lib.mulddae(d.date)}</small></div><div class="fc-sp">${d.sp.map(lvRow).join('')}</div></div>`).join('') +
+  const shown = fcAll ? days : days.slice(0, 3);
+  body.innerHTML = shown.map(d => `<div class="fc-row"><div class="fc-day"><b>${+d.date.slice(8)}</b> ${wdOf(d.date)}<small>${Lib.mulddae(d.date)}</small></div>${spTiles(d.sp)}</div>`).join('') + etcFish(cur.p[1], shown.flatMap(d => d.sp)) +
     `<div class="fc-f"><span>${SRC_FISH} · ${cur.s ? `${esc(cur.s.name)}엔 지수가 따로 없어 가장 가까운 ${esc(cur.p[1])} 갯바위 지점(${fmt(cur.d, 0)}km) 기준이야` : `방파제 지수가 따로 없어 가장 가까운 갯바위 기준이야${base ? ' · 거리는 마지막 출조 장소에서' : ''}`}</span>${days.length > 3 ? `<button class="lnk" id="fc-more" aria-expanded="${fcAll}">${fcAll ? '3일만 보기' : `${days.length}일 모두 보기`}</button>` : ''}</div>`;
   if ($('#fc-more')) $('#fc-more').onclick = () => { fcAll = !fcAll; $('#fc-pt').remove(); fillFc(trips); };
 }
@@ -821,7 +829,7 @@ async function viewSpot(rawId) {
       <thead><tr><th scope="col">시간</th><th scope="col">날씨</th><th scope="col">기온</th><th scope="col">바람 m/s</th><th scope="col">파고 m</th><th scope="col">수온</th></tr></thead><tbody>${body}</tbody></table></div>`
       : '<div class="empty">이 날 날씨·바다 예보를 못 가져왔어. 연결을 확인해 줘.</div>'}
     <div class="sec-t">입질${i.fd ? ` · ${esc(i.fp.row[1])} 갯바위 기준 ${fmt(i.fp.dist, 0)}km` : ''}</div>
-    ${i.fd ? `<div class="idx">${i.fd.sp.map(lvRow).join('')}</div>` : `<p class="note" style="padding-top:0">${esc(fishWhy(i))}</p>`}
+    ${i.fd ? `<div class="idx">${spTiles(i.fd.sp)}${etcFish(i.fp.row[1], i.fd.sp)}</div>` : `<p class="note" style="padding-top:0">${esc(fishWhy(i))}</p>`}
     ${infoHtml(p, s, i)}
     ${editable ? `<div class="actions" style="padding-top:8px"><button class="btn" id="ie" aria-expanded="false" aria-controls="ie-box">${ICON('edit')}${s.kind || s.depth || s.bottom || s.tide || s.memo ? '정보 고치기' : '정보 적기 (구분·수심·바닥·물때·메모)'}</button></div>
       <div id="ie-box" hidden style="padding:0 16px">
@@ -910,7 +918,7 @@ async function viewTrip(id, shared = false) { // shared: 받은 기록(읽기 �
         </div>
         ${c && c.tide ? `<div class="chart">${tideSvg(c.tide, t, catches, exs, !!k)}<div class="cap" aria-hidden="true">${t.start ? '<span><i class="sw"></i>낚시한 시간</span>' : ''}${catches.some(x => x.time) ? '<span><i class="dot"></i>입질</span>' : ''}<span>조위(모델)</span></div></div>` : ''}
         <p class="note">${esc(condNote)}</p>
-        ${fc ? `<div class="idx"><small>입질 지수 · ${esc(fc.point)} ${fc.gubun} 예보(여기서 ${fmt(fc.dist, 0)}km, 그날 받아 둔 값)</small>${fc.sp.map(lvRow).join('')}</div>` : ''}
+        ${fc ? `<div class="idx"><small>입질 지수 · ${esc(fc.point)} ${fc.gubun} 예보(여기서 ${fmt(fc.dist, 0)}km, 그날 받아 둔 값)</small>${spTiles(fc.sp)}${etcFish(fc.point, fc.sp)}</div>` : ''}
         ${!c && !loading && t.lat != null && !shared ? '<div style="padding:8px 16px 0"><button class="btn" id="retry">다시 가져오기</button></div>' : ''}
         ${sim ? `<div class="sec-t">비슷한 조건 내 기록</div><div class="mine">${simText(sim, t)}</div>` : ''}
         <p class="src">날씨·바다: ${SRC_OM} · 물때: 음력 계산(서해 7물때식)${k ? ` · 만조·간조: ${SRC_TIDE}` : ''}${fc ? ` · 입질 지수: ${SRC_FISH}` : ''}</p>

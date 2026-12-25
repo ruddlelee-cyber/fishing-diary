@@ -44,8 +44,6 @@
 #fc-b>a{width:fit-content;margin-top:6px}
 #fc .fc-row{padding-block:18px}
 #fc .fc-day b{font-size:21px}
-#fc .fc-sp{min-width:0;gap:10px}
-#fc .lv{flex-wrap:wrap;gap:4px 8px}
 #fc .fc-f{font-size:14px;line-height:1.7;padding-top:14px}
 
 /* 두 곳에서 같은 날짜·장소·결과 순서를 쓴다. */

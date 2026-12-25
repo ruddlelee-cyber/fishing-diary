@@ -78,18 +78,10 @@ main{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
 .fc-sel{height:44px;max-width:100%;padding:0 8px;border:1px solid var(--field);border-radius:10px;background:var(--card);font-size:16px}
 .fc-f{display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;padding:6px 0 2px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
 .lnk{min-height:44px;padding:0 4px;color:var(--tide-ink);font-size:14px;font-weight:600}
-.fc-row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
-.fc-day{width:52px;flex:none;font-size:14px;line-height:1.3}
+.fc-row{padding:10px 0;border-top:1px solid var(--line)}
+.fc-day{display:flex;align-items:baseline;gap:6px;margin-bottom:10px;font-size:14px;line-height:1.3}
 .fc-day b{font-size:17px}
-.fc-day small{display:block;font-size:12px;color:var(--muted)}
-.fc-sp{flex:1;display:grid;gap:6px}
-.lv{display:flex;align-items:center;gap:8px;font-size:14px}
-.lv .nm{width:64px}
-.bars{display:inline-flex;gap:2px}
-.bars i{width:8px;height:12px;border-radius:2px;background:var(--bar-off)}
-.bars i.on{background:var(--tide)}
-.lv .tx{font-size:13px;color:var(--muted)}
-.lv.hi .tx{color:var(--tide-ink);font-weight:400}
+.fc-day small{margin-left:2px;font-size:12px;color:var(--muted)}
 /* 출조 상세 */
 .pwrap{position:relative}
 .photos{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;background:var(--photo-bg);height:240px;scrollbar-width:none}

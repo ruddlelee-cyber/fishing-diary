@@ -160,3 +160,18 @@ main.trip-detail .cond .tile{background:none;border:0;border-radius:0;border-top
  .trip-detail .again .btn{white-space:normal}
 }
 
+/* 입질 어종 칸(12-25 시안 승인, 사용자 "A"). 맨 끝에 둬서 .idx small 같은 앞 규칙보다 이김 */
+.sp-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.spt{min-width:0;padding:10px 12px 11px;border-radius:12px;background:var(--panel)}
+.spt .top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 6px}
+.spt small{font-size:14px;line-height:1.5;color:var(--low);min-width:0;overflow-wrap:anywhere}
+.spt b{font-size:16px;font-weight:400;line-height:1.5;color:var(--fg);white-space:nowrap}
+.spt.hi b{color:var(--mint)}
+.spt .bot{display:flex;align-items:center;gap:8px;margin-top:7px;min-height:16px}
+.spt .meter{flex:1;display:flex;gap:3px}
+.spt .meter i{flex:1;height:4px;border-radius:2px;background:var(--bar-off)}
+.spt .meter i.on{background:var(--tide)}
+.spt.hi .meter i.on{background:var(--mint)}
+.spt em{font-style:normal;font-size:12px;line-height:16px;color:var(--low)}
+.spt .sub{display:block;margin-top:6px;font-size:12px;line-height:1.4;color:var(--low)}
+.etc-why{display:block;margin-bottom:4px;color:var(--fg)}
