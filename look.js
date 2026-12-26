@@ -116,7 +116,8 @@ function pickMonth(ym, trips) {
 async function viewMove(rawId) {
   const id = decodeURIComponent(rawId), s = mySpots().find(x => x.id === id && id.startsWith('m:'));
   if (!s) { location.replace('#/sp'); return; }
-  const same = t => t.lat === s.lat && t.lon === s.lon, own = t => same(t) && (spotHere(t) || [])[0] === id; // own: 좌표가 같은 출조지가 둘이면 '이 자리 내 기록'과 같은 쪽 것만
+  const same = t => t.lat === s.lat && t.lon === s.lon, twins = mySpots().filter(x => x.id !== id && same(x));
+  const own = t => same(t) && (!twins.length || t.place === s.name) && (spotHere(t, undefined, id) || [])[0] === id; // own: 좌표가 같은 출조지가 둘이면 이름이 같은 기록만(다른 이름은 어느 쪽인지 몰라 그대로 둠)
   const mine = (await DB.all('trips')).filter(own);
   app.innerHTML = `<div class="mapview">
     ${bar('위치 확인·옮기기', `<button class="ib" id="back" aria-label="뒤로">${ICON('left')}</button>`)}
@@ -149,7 +150,8 @@ async function viewMove(rawId) {
     try {
       if (!at(s)) throw new Error('그사이 다른 화면에서 지우거나 옮긴 출조지야');
       const withRecs = !mine.length || $('#mv-t').checked, dr = getDraft();
-      const drHere = withRecs && dr && same(dr.t) && (own(dr.t) || mine.some(t => t.id === dr.key)); // 출조지를 옮기기 전에 가림
+      const dt = dr && { ...dr.t, place: String(dr.t.place || '').trim() }, n = dt && same(dt) && spotHere(dt); // 저장할 때처럼 앞뒤 빈칸을 떼고 봄
+      const drHere = withRecs && n && (own(dt) || mine.some(t => t.id === dr.key) && n[1] !== dt.place); // 출조지를 옮기기 전에 가림. 초안에서 장소를 좌표가 같은 다른 곳(공공 포인트 포함)으로 바꿨으면 안 따라감
       put(to); // 출조지 먼저: 여기서 실패하면 기록은 그대로, 기록 쪽이 실패하면 출조지를 되돌림
       if (mine.length && withRecs) await DB.tx(['trips'], st => {
         for (const { id: tid } of mine) {
@@ -162,7 +164,8 @@ async function viewMove(rawId) {
             if (condKey(t) !== wasKey) delete t.cond; // 날씨 칸(약 100m)이나 조석 지점이 달라질 때만 새 자리 값으로 다시 받음
             const st0 = t.tideK && Lib.nearest(Lib.TIDE_STN, t.lat, t.lon);
             if (st0 && t.tideK.key === `${t.date}|${st0.row[0]}`) t.tideK.dist = st0.dist; else delete t.tideK;
-            if (t.date >= todayStr()) delete t.fish;
+            const fp = t.fish && t.date >= todayStr() && Lib.nearest(Lib.FISH_PTS.filter(p => p[0] === t.fish.gubun), t.lat, t.lon);
+            if (fp && !(fp.dist <= 40 && fp.row[1] === t.fish.point)) delete t.fish; // 오늘·예정은 예보지점이 달라질 때만 새로 받음(기준은 ensureKhoa와 같음)
             else if (t.fish) { // 지난 예보는 다시 못 받아서 남기고 거리만 고침
               const pt = Lib.FISH_PTS.find(p => p[0] === t.fish.gubun && p[1] === t.fish.point);
               if (pt) t.fish.dist = Lib.nearest([pt], t.lat, t.lon).dist;

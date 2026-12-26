@@ -30,7 +30,8 @@
 .top-note{padding:2px 0 11px}
 .sea-screen>.top-note{padding-inline:var(--gutter)}
 .sea-screen>.notice{margin-inline:var(--gutter)} /* 홈 알림도 좌우 여백(2차 home) */
-#fav>.top-note{padding-inline:20px} /* 옆 .note와 같은 여백 */
+.folio>.notice{margin-inline:var(--gutter)} /* 출조지·기록 상세도 같은 여백 */
+#fav>.top-note{padding-inline:var(--gutter)} /* 옆 글과 같은 여백 */
 .kept-note{border-top:1px solid var(--line);margin:0 0 14px;padding:10px 0 0}
 .kept-note a{display:inline-flex;align-items:center;min-height:44px;margin-block:-10px;color:var(--tide-ink)}
 .top-note em{font-style:normal;color:var(--tide-ink)}

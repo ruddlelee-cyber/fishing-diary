@@ -301,7 +301,9 @@ const tones=[
       const update=()=>{
         if(!sea.isConnected)return;
         if(today!==todayStr()||new Date().getHours()!==hourAtLoad){home();return}
+        const link=()=>[...sea.querySelectorAll('a,button')],at=link().indexOf(document.activeElement);
         sea.innerHTML=forecast(info);
+        link()[at]?.focus({preventScroll:true}); // 1분마다 다시 그려도 키보드·화면 읽기 자리는 그대로
         const retry=$('.sea-retry',sea);
         if(retry)retry.onclick=()=>{clearTimeout(refreshTimer);wxP.delete(`${s.lat.toFixed(3)},${s.lon.toFixed(3)}`);clearKhoa();home()};
         refreshTimer=setTimeout(update,60000);

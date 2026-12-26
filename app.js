@@ -77,11 +77,16 @@ const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n)
 const app = $('#app');
 let urls = [];
 const objUrl = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
+let toastEl = null; // 마지막 알림
 function toast(msg) {
   document.querySelectorAll('.toast').forEach(t => t.remove());
-  const t = document.createElement('div');
+  const t = toastEl = document.createElement('div');
   t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
-  ([...document.querySelectorAll('dialog[open]')].at(-1) || document.body).append(t); setTimeout(() => t.remove(), 3000); // 열린 창은 맨 위 층이라 body에 붙이면 가려짐
+  const put = () => { // 열린 창은 맨 위 층이라 body에 붙이면 가려짐. 그 창이 닫히면 남은 시간은 바깥에서 보임
+    const el = [...document.querySelectorAll('dialog[open]')].at(-1);
+    (el || document.body).append(t); el?.addEventListener('close', () => toastEl === t && t.parentNode && put(), { once: true });
+  };
+  put(); setTimeout(() => t.remove(), 3000);
 }
 let inApp = false;
 const goBack = fallback => (inApp ? history.back() : location.replace(fallback));
@@ -218,7 +223,8 @@ async function khoaOnce(path, params) {
   try {
     const r = await fetch(`https://apis.data.go.kr/1192136/${path}?serviceKey=${encodeURIComponent(key)}&${new URLSearchParams({ ...params, type: 'json' })}`, { signal: ctl.signal });
     const v = Lib.khoaItems(await r.text()), s = Settings.get();
-    if (!v.error && !s.keyOk && s.khoaKey === saved) Settings.set({ keyOk: true }); // 설정의 등록됨·확인 안 됨. 부르는 사이 키를 바꿨으면 새 키는 아직 모름
+    // 설정의 등록됨·확인 안 됨. 부르는 사이 키를 바꿨으면 새 키는 아직 모름. 키 자체가 막힌 답이 오면 다시 확인 안 됨(글은 lib.js KHOA_ERR 30·31)
+    if (s.khoaKey === saved && (v.error ? s.keyOk && ['등록되지 않은 키야', '기한이 지난 키야'].includes(v.error) : !s.keyOk)) Settings.set({ keyOk: !v.error });
     return v;
   } catch { return { error: '연결이 안 돼' }; } finally { clearTimeout(tm); }
 }
@@ -480,7 +486,7 @@ function baseMap(el) {
 }
 // 공공 낚시 포인트 점(누르면 이름·자세히)
 function ptLayer() {
-  const cv = L.canvas(), rock = cssv('--pt-rock'), boat = cssv('--pt-boat');
+  const cv = L.canvas({ tolerance: 5 }), rock = cssv('--pt-rock'), boat = cssv('--pt-boat');
   return L.layerGroup(PTS.map(p => L.circleMarker([p[10], p[11]], { renderer: cv, radius: 6, color: '#fff', weight: 1.5, fillColor: p[1] === '선상' ? boat : rock, fillOpacity: 0.9, bubblingMouseEvents: false })
     .bindPopup(`<div class="pop"><b>${esc(p[4])}</b><small>${esc(ptSub(p))}</small><a href="#/sp/${p[0]}">자세히 보기</a></div>`)));
 }
@@ -999,6 +1005,7 @@ async function viewSpotAdd() {
   $('#back').onclick = () => goBack('#/sp');
   // 지도에서 찍기. 공공 포인트는 점으로(누르면 이름·자세히)
   let pm = null, pin = null, ll = null, blk = null;
+  const llTx = $('#pk-ll').textContent;
   const put = p => { ll = { lat: +p.lat.toFixed(5), lon: +p.lng.toFixed(5) }; pin.setLatLng(p).addTo(pm); $('#pk-ll').textContent = `${ll.lat}, ${ll.lon} · ${sub(ll)}`; $('#pk-warn').innerHTML = nearNote(ll.lat, ll.lon); blk?.place(); }; // 이름표가 핀을 피해 다시 자리 잡음
   const portTx = () => { $('#pk-port').hidden = !['방파제', '선착장'].includes($('#pk-kind').value); }; // 어항 문구는 방파제·선착장일 때만(문구초안 2절)
   $('#pk-kind').onchange = portTx; portTx();
@@ -1028,25 +1035,29 @@ async function viewSpotAdd() {
     const name = $('#pk-name').value.trim();
     if (!ll) return toast('지도에서 자리를 먼저 찍어 줘.');
     if (!name) { toast('이름을 넣어 줘.'); $('#pk-name').focus(); return; }
-    const s = { id: 'm:' + newId(), name, kind: $('#pk-kind').value, ...ll };
+    const s = { id: 'm:' + newId(), name, kind: $('#pk-kind').value, ...ll }, y = $('#pk-add').getBoundingClientRect().top;
     setSpots([...mySpots(), s]); mine.set(s.id, s); favs.push(s); drawFav();
     $('#pk-name').value = ''; $('#sp-q').value = ''; if (spOpen) draw();
+    ll = null; pin.remove(); $('#pk-ll').textContent = llTx; $('#pk-warn').innerHTML = ''; blk?.place(); // 비우지 않으면 다음 이름이 같은 자리에 또 들어감
+    scrollBy(0, $('#pk-add').getBoundingClientRect().top - y); // 위 즐겨찾기가 한 줄 늘어도 지도·입력칸은 제자리
     toast(`${name}${jo(name, '을', '를')} 내 출조지에 넣었어.`);
   };
 }
 // 이 자리 내 기록: 위치가 있는 기록마다 0.5km 안에서 가장 가까운 곳(공공 포인트·내 출조지·예보지점) 하나에만 붙임. 기록한 장소 이름(p:)은 이름이 같아도 붙임
 const spotCands = () => [...PT_CAND.map(q =>[q[0], q[4], q[10], q[11]]), ...[...mySpots(), ...Lib.coastSpots()].map(x => [x.id, x.name, x.lat, x.lon])]; // 좌표는 맨 뒤 두 칸(Lib.nearest), 보는 화면과 상관없이 같은 후보
-const spotHere = (t, cands = spotCands()) => {
+// me: 이 출조지 화면에서 볼 때. 공공 포인트와 좌표도 이름도 같으면 이 출조지 기록으로도 침
+const spotHere = (t, cands = spotCands(), me) => {
   const n = t.lat != null && Lib.nearest(cands, t.lat, t.lon);
   if (!n || n.dist > 0.5) return null;
-  return cands.find(c => c[1] === t.place && c[2] === n.row[2] && c[3] === n.row[3]) || n.row; // 좌표까지 같은 포인트가 여럿이면(공공 자료 7곳) 이름이 같은 쪽
+  const tie = cands.filter(c => c[1] === t.place && c[2] === n.row[2] && c[3] === n.row[3]);
+  return tie.find(c => c[0] === me) || tie[0] || n.row; // 좌표까지 같은 포인트가 여럿이면(공공 자료 7곳) 이름이 같은 쪽
 };
 function spotTrips(s, trips) {
   const cands = spotCands();
-  return trips.filter(t => (s.id.startsWith('p:') && t.place === s.name) || (n => n && n[0] === s.id)(spotHere(t, cands))).sort((a, b) => b.date.localeCompare(a.date));
+  return trips.filter(t => (s.id.startsWith('p:') && t.place === s.name) || (n => n && n[0] === s.id)(spotHere(t, cands, s.id))).sort((a, b) => b.date.localeCompare(a.date));
 }
 function recsHtml(ts) {
-  if (!ts.length) return '<div class="recs">이 자리 내 기록은 아직 없어. 아래 단추로 기록하면 여기 쌓여.</div>';
+  if (!ts.length) return '<div class="recs">이 자리 내 기록은 아직 없어. 위 단추로 기록하면 여기 쌓여.</div>';
   const done = ts.filter(t => !isPlan(t)), plan = ts.length - done.length, c = {}; // 예정은 꽝으로 안 셈
   for (const t of done) for (const [sp, n] of speciesCount(t)) c[sp] = (c[sp] || 0) + n;
   const fish = Object.entries(c).sort((a, b) => b[1] - a[1]).map(([sp, n]) => `${sp} ${n}마리`).join(' · ');
@@ -1098,6 +1109,11 @@ async function viewSpot(rawId) {
     toast(on() ? '내 출조지에 넣었어.' : '내 출조지에서 뺐어.');
   };
   days.bind();
+  // 예보가 늦어도 기록은 바로 할 수 있게 단추부터 보임
+  const acts = `<div class="actions place-actions"><button class="btn" id="diary-pick">홈에서 보기</button>
+      <a class="btn pri" href="#/new/sp/${encodeURIComponent(id)}${date === todayStr() ? '' : `/${date}`}">${ICON('plus')}출조 기록${date === todayStr() ? '' : ` · ${+date.slice(8)}일`}</a></div>`;
+  $('#sp-one').insertAdjacentHTML('beforeend', acts);
+  $('#sp-one').onclick = e => { if (e.target.closest('#diary-pick')) DiaryUI.select(s, date); };
   const here = location.hash, i = await spotDay(s, date);
   if (location.hash !== here || spDate !== date || !$('#sp-one')) return;
   const rows = Lib.rows3(i.day), have = rows.some(r => r.wind != null || r.wave != null);
@@ -1110,16 +1126,15 @@ async function viewSpot(rawId) {
   while (m < marks.length) body += mk(marks[m++]);
   // 물결(사용자 "물때에 맞게 물결모양으로", ⑥-I): 출조 상세와 같은 그래프. 곡선은 Open-Meteo 모델 조위, 글자 시각은 키 있으면 국립해양조사원
   const wave = tideSvg(i.day.sea_level_height_msl || [], {}, [], i.ex, !i.model && i.ex.length > 0);
-  $('#sp-one').onclick = e => { if (e.target.closest('#diary-pick')) DiaryUI.select(s, date); };
+  const at = [...$('#sp-one').querySelectorAll('.place-actions .btn')].indexOf(document.activeElement); // 다시 그려도 키보드 초점은 그 단추에
   $('#sp-one').innerHTML = `
     <div class="place-tide" role="group" aria-label="물때">
       <div><small>${md(date)}</small><strong>${Lib.mulddae(date)}</strong></div>
       <div><span>만조</span> ${exText(i.ex, 'high')}<br><span>간조</span> ${exText(i.ex, 'low')}</div>
     </div>
     ${wave ? `<div class="chart">${wave}<div class="cap" aria-hidden="true"><span>조위(모델)</span></div></div>` : ''}
-    <div class="actions place-actions"><button class="btn" id="diary-pick">홈에서 보기</button>
-      <a class="btn pri" href="#/new/sp/${encodeURIComponent(id)}${date === todayStr() ? '' : `/${date}`}">${ICON('plus')}출조 기록${date === todayStr() ? '' : ` · ${+date.slice(8)}일`}</a></div>
-    <p class="note" style="padding-top:2px">${i.model ? '만조·간조는 Open-Meteo 모델 조위로 찾은 값이야. 설정에 국립해양조사원 키를 넣으면 예보지점 값으로 보여 줘.' : i.st ? `만조·간조: 국립해양조사원 ${esc(i.st.row[1])} 예보지점(${nearTx(i.st) === '이 자리' ? '이 자리' : `여기서 ${fmt(i.st.dist, 0)}km`})` : ''}</p>
+    ${acts}
+    <p class="note" style="padding-top:2px">${i.model ? '만조·간조는 Open-Meteo 모델 조위로 찾은 값이야. 설정에 국립해양조사원 키를 넣으면 예보지점 값으로 보여 줘.' : i.ex.length && i.st ? `만조·간조: 국립해양조사원 ${esc(i.st.row[1])} 예보지점(${nearTx(i.st) === '이 자리' ? '이 자리' : `여기서 ${fmt(i.st.dist, 0)}km`})` : ''}</p>
     ${id.startsWith('m:') && mySpots().some(x => x.id === id) ? `<div class="actions spot-move"><a class="btn" href="#/mv/${encodeURIComponent(id)}">${ICON('pin')}위치 확인 · 옮기기</a></div>` : ''}
     ${have ? `<div class="hr"><table><caption>${md(date)} 3시간 간격 날씨와 바다</caption>
       <thead><tr><th scope="col">시간</th><th scope="col">날씨</th><th scope="col">기온</th><th scope="col">바람 m/s</th><th scope="col">파고 m</th><th scope="col">수온</th></tr></thead><tbody>${body}</tbody></table></div>`
@@ -1139,6 +1154,7 @@ async function viewSpot(rawId) {
       </div>` : ''}
     ${recsHtml(spotTrips(s, trips))}
     <p class="src">${p ? `${PT_SRC} · ` : ''}날씨·바람·파고·수온: ${SRC_OM}, 1시간 단위로 받아 3시간마다 보여 줌${i.ex.length ? ` · 만조·간조: ${i.model ? 'Open-Meteo 모델 조위에서 찾은 값' : SRC_TIDE}` : ''}${i.fd ? ` · 입질: ${SRC_FISH}` : ''} · 물때: 서해 7물때식</p>`;
+  if (at >= 0) $('#sp-one').querySelectorAll('.place-actions .btn')[at].focus({ preventScroll: true });
   if (!editable) return;
   if ($('#ie-del')) $('#ie-del').onclick = () => {
     if (!confirm(id.startsWith('m:') ? `'${s.name}'와 적어 둔 정보를 지울까? 되돌릴 수 없어.` : '이 곳에 적어 둔 정보를 지울까? 기록은 그대로야.')) return;
@@ -1163,7 +1179,7 @@ function viewBlocked(id, s, trips) {
   app.innerHTML = `
     ${bar(esc(s.name), `<button class="ib" id="back" aria-label="뒤로">${ICON('left')}</button>`, on() ? '<button class="ib star-h" id="star" aria-pressed="true" aria-label="내 출조지에 넣음">★</button>' : undefined)}
     <main class="folio place-detail blk-spot">${b ? `<details class="blk-why${b.ban ? '' : ' warn'}" open><summary>${zoneLine(b)}${ICON('right')}</summary>${whyHtml(b)}</details>` : `<p class="blk-off">${esc(OFF_TX[id])}</p>`}
-    ${(ts => ts.length ? recsHtml(ts) : '')(spotTrips(s, trips))}</main>`; // 기록 단추가 없어 빈 글("아래 단추로…")은 안 냄
+    ${(ts => ts.length ? recsHtml(ts) : '')(spotTrips(s, trips))}</main>`; // 기록 단추가 없어 빈 글("위 단추로…")은 안 냄
   $('#back').onclick = () => goBack('#/sp');
   if ($('#star')) $('#star').onclick = () => {
     if (on() && !confirm('이곳은 별표를 빼고 나가면 다시 못 넣어. 뺄까?')) return;
@@ -1495,13 +1511,13 @@ async function viewEdit(id, presetDate, pre, at, draft) { // pre: 타임라인 �
     $('#ph-in').onchange = e => addPhotos([...e.target.files]);
   };
   async function addPhotos(files) {
-    const got = [];
+    const got = [], bad = [], badTx = n => `${n}: 이 사진은 못 읽었어 (HEIC면 JPG로 바꿔 줘)`;
     for (const file of files) {
       try {
         const ex = Lib.readExif(await file.slice(0, 256 * 1024).arrayBuffer());
         photos.push({ id: newId(), tripId: t.id, blob: await shrink(file), taken: ex.taken || null, isNew: true }); // 사진 좌표는 안 남김: 기록에서 위치를 지워도 사진 쪽에 남아 있던 것
         got.push(ex);
-      } catch { toast(`${file.name}: 이 사진은 못 읽었어 (HEIC면 JPG로 바꿔 줘)`); }
+      } catch { bad.push(file.name); toast(badTx(file.name)); }
     }
     const times = got.map(x => x.taken).filter(Boolean).sort();
     const gps = got.find(x => x.lat != null);
@@ -1513,9 +1529,8 @@ async function viewEdit(id, presetDate, pre, at, draft) { // pre: 타임라인 �
       syncDay(); syncNx();
     }
     if (gps && t.lat == null) { setLoc(gps.lat, gps.lon, '사진'); filled.push('위치'); }
-    $('#ph-msg').textContent = !got.length ? '사진을 못 읽었어.'
-      : filled.length ? `사진에서 채운 것: ${filled.join('·')}.${gps ? '' : ' 위치 정보는 사진에 없었어.'}`
-        : gps || times.length ? '사진은 넣었어. 이미 입력한 값은 그대로 뒀어.' : "사진에 날짜·위치 정보가 없어. 아이폰은 '옵션 → 위치 포함'을 켜 줘.";
+    $('#ph-msg').textContent = !got.length ? (bad.length ? badTx(bad.join(', ')) : '사진을 못 읽었어.') : (filled.length ? `사진에서 채운 것: ${filled.join('·')}.${gps ? '' : ' 위치 정보는 사진에 없었어.'}`
+        : gps || times.length ? '사진은 넣었어. 이미 입력한 값은 그대로 뒀어.' : "사진에 날짜·위치 정보가 없어. 아이폰은 '옵션 → 위치 포함'을 켜 줘.") + (got.length && bad.length ? ` ${badTx(bad.join(', '))}` : '');
     renderThumbs(); record.refresh(); queueDraft();
   }
   renderThumbs();
@@ -1620,7 +1635,8 @@ async function shrink(file, max = 1600) {
 }
 
 // ── 설정·백업 ──
-async function viewSettings(openKey) {
+const KEY_BAD = '키는 저장했는데 확인 호출이 안 됐어: ';
+async function viewSettings(openKey, keyErr) {
   const s = Settings.get();
   const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
@@ -1639,6 +1655,7 @@ async function viewSettings(openKey) {
         <label for="key" style="font-size:14px;font-weight:600">공공데이터포털 인증키(일반 인증키)</label>
         <input class="in" id="key" autocomplete="off" spellcheck="false" value="${esc(s.khoaKey || '')}" style="margin-top:6px">
         <p class="hint" style="font-size:13px;color:var(--muted);margin-top:6px">입질 예보(바다낚시지수)와 정확한 만조·간조에 써. 이 폰에만 저장되고 백업 파일에는 안 들어가.</p>
+        ${keyErr ? `<p style="font-size:13px;color:var(--danger);margin-top:6px">${esc(KEY_BAD + keyErr)}</p>` : ''}
         <div class="addrow"><button class="btn pri" type="submit">키 저장</button>${s.khoaKey ? '<button class="btn" type="button" id="key-del">키 지우기</button>' : ''}</div>
       </form>
       </details>
@@ -1672,19 +1689,22 @@ async function viewSettings(openKey) {
     </main>`;
   $('#back').onclick = () => goBack('#/');
   app.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { Settings.set({ theme: b.dataset.th }); applyTheme(); app.querySelectorAll('[data-th]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  const KF = () => $('#kf')?.closest('details').querySelector('summary');
+  const again = async err => { await viewSettings(err, err); if (document.activeElement === document.body) KF()?.focus({ preventScroll: true }); }; // 다시 그리면 풀리는 키보드 초점을 인증키 칸으로
   $('#kf').onsubmit = async e => {
     e.preventDefault();
     const key = $('#key').value.trim();
     if (!key && !s.khoaKey) return; // 넣은 적 없는 키를 빈 채로 저장: 아무것도 안 함("키를 비웠어"가 뜨던 것)
     Settings.set({ khoaKey: key, keyOk: false });
     clearKhoa();
-    if (!key) { toast('키를 비웠어.'); viewSettings(); return; }
+    if (!key) { toast('키를 비웠어.'); again(); return; }
     $('#kf button[type=submit]').disabled = true;
     const r = await khoa('tideFcstHghLw/GetTideFcstHghLwApiService', { obsCode: 'DT_0001', numOfRows: 1 }); // 키가 되는지 한 번 불러 봄
-    toast(r.error ? `키는 저장했는데 확인 호출이 안 됐어: ${r.error}` : '키를 저장했고, 불러 보니 잘 돼.');
-    if ($('#kf')) viewSettings(r.error); // 안 되면 칸을 펼친 채. 확인하는 사이 다른 화면으로 갔으면 그대로 둠
+    if (Settings.get().khoaKey !== key) return; // 확인하는 사이 키를 바꾸거나 지웠으면 앞 키 얘기는 안 함
+    toast(r.error ? KEY_BAD + r.error : '키를 저장했고, 불러 보니 잘 돼.');
+    if ($('#kf')) again(r.error); // 안 되면 칸을 펼친 채. 확인하는 사이 다른 화면으로 갔으면 그대로 둠
   };
-  if ($('#key-del')) $('#key-del').onclick = () => { Settings.set({ khoaKey: '' }); clearKhoa(); toast('키를 지웠어.'); viewSettings(); };
+  if ($('#key-del')) $('#key-del').onclick = () => { Settings.set({ khoaKey: '' }); clearKhoa(); toast('키를 지웠어.'); again(); };
   if ($('#persist')) $('#persist').onclick = async () => { const ok = await navigator.storage.persist(); toast(ok ? '이제 브라우저가 마음대로 안 지워.' : '브라우저가 거절했어. 홈 화면에 추가하면 될 수도 있어.'); viewSettings(); };
   $('#exp').onclick = exportBackup;
   $('#imp').onchange = e => e.target.files[0] && importBackup(e.target.files[0]);

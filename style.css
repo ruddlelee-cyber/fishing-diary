@@ -4,7 +4,7 @@
   --accent:#b8501e;--on-accent:#fff;--accent-soft:#fbe9df;--accent-ink:#8f3a12;--accent-line:#e8c3ae;
   --tide:#2f7f9a;--tide-ink:#1f6680;--tide-soft:#e3f0f4;--tide-fill:#dcedf2;--fished:#e4ebee;
   --sun:#c0392b;--skunk:#7d8a91;--danger:#b42318;
-  --sel:#0f3b4c;--on-sel:#fff;--today-ink:#0f3b4c;--line-2:#c3d0d6;--field:#c3ccd1;--danger-line:#f0c4bf;--skunk-bg:#eceff1;--skunk-ink:#4a565d;
+  --sel:#0f3b4c;--on-sel:#fff;--today-ink:#0f3b4c;--line-2:#c3d0d6;--field:#86939a;--danger-line:#f0c4bf;--skunk-bg:#eceff1;--skunk-ink:#4a565d;
   --bar-off:#dfe5e8;--thumb:#e7ecee;--add-line:#a9b6bd;--tide-line:#bcd9e3;--map-bg:#dde6ea;--toast:#1d2327;--star-off:#aab6bc;--pt-rock:#0f3b4c;--pt-boat:#2f7f9a;--photo-bg:#22404a;--accent-press:#8f3a12;
   color-scheme:light;
 }
@@ -274,7 +274,7 @@ main > .actions.again{margin:12px 0 0}
 .mapview .leaflet-popup-content{max-height:48dvh;overflow:auto}
 .spadd .leaflet-popup-content{max-height:200px;overflow:auto}
 .map .leaflet-control-attribution{font-size:11px}
-.toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--toast);color:#fff;font-size:15px;padding:10px 16px;border-radius:12px;z-index:20;max-width:calc(100% - 32px)}
+.toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--toast);color:#fff;font-size:15px;padding:10px 16px;border-radius:12px;z-index:20;max-width:calc(100% - 32px);pointer-events:none} /* 알림에 가린 단추도 바로 눌리게 */
 .src{font-size:12px;color:var(--muted);padding:24px 20px 0}
 .src a,.fc-f a{text-decoration:underline}
 /* 안내(12-15): 포인트 안전 안내 칸 · 안내 화면 */
@@ -316,7 +316,7 @@ main > .actions{padding:0 16px}
 .pk .i{flex:1;min-width:0}
 .pk .i b{display:block;font-size:16px;font-weight:400;margin-bottom:2px}
 .pk .i span{display:block;font-size:13px;color:var(--muted)}
-.star{width:44px;height:44px;flex:none;font-size:22px;color:var(--star-off);border-radius:10px}
+.star{width:44px;height:44px;flex:none;font-size:22px;color:var(--star-off);border-radius:10px;scroll-margin-block:calc(84px + env(safe-area-inset-top))} /* 초점이 옮겨 갈 때 위 제목 줄에 안 가리게 */
 .star[aria-pressed="true"]{color:var(--accent)}
 .bar .star-h,.spadd .star[aria-pressed=false]{font-size:22px;color:var(--low)}
 .bar .star-h[aria-pressed=true]{color:var(--accent-ink)}
@@ -347,9 +347,9 @@ main > .actions{padding:0 16px}
 .pinfo .row span small{color:var(--muted);font-size:13px}
 .pinfo .now{display:block;margin-top:2px;color:var(--tide-ink);font-weight:400;font-variant-numeric:tabular-nums}
 .recs{margin:8px 16px 0;padding:10px 14px;border-radius:12px;background:var(--tide-soft);color:var(--tide-ink);font-size:14px;line-height:1.5}
-.recs a{display:flex;justify-content:space-between;gap:16px;min-height:44px;padding:12px 0 6px;color:var(--tide-ink)}
+.recs a{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px;min-height:44px;padding:12px 0 6px;color:var(--tide-ink)}
 .recs a span{flex:none}
-.recs em{font-style:normal;text-align:right}
+.recs em{font-style:normal;text-align:right;margin-left:auto}
 #sp-one > .actions{padding:0 16px;margin:12px 0 0}
 /* 출조지 고르기 정리(⑥-I): 즐겨찾기 밑에 지도·목록 단추를 붙여 쌓음, 펼친 단추는 눌림 색 */
 .spadd > .actions{margin:12px 0 8px}
