@@ -176,7 +176,7 @@ const tones=[
         `<div class="sea-no">${i.ex.length?'오늘 물때가 모두 지났어.':'물때 예보가 없어.'}${icon('right')}</div>`}
       ${water(i.day.sea_level_height_msl||[],h)}
       <div class="sea-values">${data.map(([label,v],n)=>`<div><small>${icon(['wind','wave','temp'][n])}${esc(label)}</small>${fmt(v)}<small>${['m/s','m','°C'][n]}</small></div>`).join('')}</div></a>
-      <a class="sea-bite" href="${i.key?url:'#/s'}">${b?`<span>${esc(b.name)} 입질　<em>${esc(b.text)}</em></span><span>${esc(i.fp.row[1])} 갯바위 · ${fmt(i.fp.dist,1)} km ${icon('right')}</span>`:`<span>입질 예보</span><span>${i.key?'자료 없음':'인증키 설정'} ${icon('right')}</span>`}</a>
+      <a class="sea-bite" href="${i.key?url:'#/s/key'}">${b?`<span>${esc(b.name)} 입질　<em>${esc(b.text)}</em></span><span>${esc(i.fp.row[1])} 갯바위 · ${fmt(i.fp.dist,1)} km ${icon('right')}</span>`:`<span>입질 예보</span><span>${i.key?'자료 없음':'인증키 설정'} ${icon('right')}</span>`}</a>
       ${!next&&!data.some(x=>x[1]!=null)?'<button class="sea-retry">예보 다시 받기</button>':''}`;
   }
   function homeLog(s,date,trips){
@@ -356,7 +356,7 @@ const tones=[
       if(!originalOrder)rows.sort((a,b)=>a.n==null?+(b.n!=null):b.n==null?-1:(a.n-b.n)*(['temp','fish'].includes(metric)?-1:1));
       const min=Math.min(0,...rows.map(x=>x.n??0)),max=metric==='fish'?5:Math.max(1,...rows.map(x=>x.n??0));
       const first=rows.find(x=>x.n!=null)?.n;
-      box.innerHTML=(!hasKey?'<a class="sea-key" href="#/s">입질 예보는 인증키가 필요해. <span>설정 열기</span></a>':'')+rows.map(({s,i,b,n})=>{
+      box.innerHTML=(!hasKey?'<a class="sea-key" href="#/s/key">입질 예보는 인증키가 필요해. <span>설정 열기</span></a>':'')+rows.map(({s,i,b,n})=>{
         const value=n==null?(i?'자료 없음':'조회 중'):metric==='fish'?`${esc(b.name)} ${esc(b.text)}`:`${fmt(n).replace(/\.0$/,'')}<small>${labels[metric][2]}</small>`;
         const pct=n==null?0:100*(n-min)/(max-min);
         return `<a class="sea-place${n!=null&&!originalOrder&&n===first?' leading':''}" href="${spotLink(s)}">

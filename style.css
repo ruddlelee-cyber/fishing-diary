@@ -347,7 +347,9 @@ main > .actions{padding:0 16px}
 .pinfo .row span small{color:var(--muted);font-size:13px}
 .pinfo .now{display:block;margin-top:2px;color:var(--tide-ink);font-weight:400;font-variant-numeric:tabular-nums}
 .recs{margin:8px 16px 0;padding:10px 14px;border-radius:12px;background:var(--tide-soft);color:var(--tide-ink);font-size:14px;line-height:1.5}
-.recs a{display:block;min-height:44px;padding:12px 0 6px;color:var(--tide-ink)}
+.recs a{display:flex;justify-content:space-between;gap:16px;min-height:44px;padding:12px 0 6px;color:var(--tide-ink)}
+.recs a span{flex:none}
+.recs em{font-style:normal;text-align:right}
 #sp-one > .actions{padding:0 16px;margin:12px 0 0}
 /* 출조지 고르기 정리(⑥-I): 즐겨찾기 밑에 지도·목록 단추를 붙여 쌓음, 펼친 단추는 눌림 색 */
 .spadd > .actions{margin:12px 0 8px}

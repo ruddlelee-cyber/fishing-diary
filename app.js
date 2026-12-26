@@ -211,13 +211,15 @@ function khoa(path, params) {
   return p;
 }
 async function khoaOnce(path, params) {
-  let key = Settings.get().khoaKey;
+  const saved = Settings.get().khoaKey; let key = saved;
   if (!key) return { error: '인증키가 없어' };
   if (/%[0-9A-Fa-f]{2}/.test(key)) try { key = decodeURIComponent(key); } catch {} // Encoding 키를 넣어도 두 번 인코딩되지 않게
   const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 15000);
   try {
     const r = await fetch(`https://apis.data.go.kr/1192136/${path}?serviceKey=${encodeURIComponent(key)}&${new URLSearchParams({ ...params, type: 'json' })}`, { signal: ctl.signal });
-    return Lib.khoaItems(await r.text());
+    const v = Lib.khoaItems(await r.text()), s = Settings.get();
+    if (!v.error && !s.keyOk && s.khoaKey === saved) Settings.set({ keyOk: true }); // 설정의 등록됨·확인 안 됨. 부르는 사이 키를 바꿨으면 새 키는 아직 모름
+    return v;
   } catch { return { error: '연결이 안 돼' }; } finally { clearTimeout(tm); }
 }
 // 바다낚시지수: 지점 하나의 오늘부터 며칠(12-12 확인 때 6일). 같은 날 같은 지점은 다시 안 부름(그날 부른 지점을 모두 기억)
@@ -291,7 +293,7 @@ async function fillFc(trips) {
   const box = $('#fc');
   if (!box) return;
   const body = $('#fc-b', box);
-  if (!Settings.get().khoaKey) { body.innerHTML = '<p>국립해양조사원 인증키를 설정에 넣으면 어종별 입질 예보가 여기 나와.</p><div style="margin-top:10px"><a class="btn" href="#/s">설정 열기</a></div>'; return; }
+  if (!Settings.get().khoaKey) { body.innerHTML = '<p>국립해양조사원 인증키를 설정에 넣으면 어종별 입질 예보가 여기 나와.</p><div style="margin-top:10px"><a class="btn" href="#/s/key">설정 열기</a></div>'; return; }
   const { pts, mine, base, cur } = fcPoints(trips);
   if (!pts.length) { body.innerHTML = '<p>예보 지점 표가 아직 비어 있어.</p>'; return; }
   const opt = x => `<option value="${esc(x.v)}"${x === cur ? ' selected' : ''}>${x.s ? `${esc(x.s.name)} · ${x.d <= 40 ? `${esc(x.p[1])} ${fmt(x.d, 0)}km` : '입질 지수 없음'}` : `${esc(x.p[1])}${x.d != null ? ` · ${fmt(x.d, 0)}km` : ''}`}</option>`;
@@ -903,6 +905,8 @@ async function viewSpotAdd() {
   app.innerHTML = `
     ${bar('출조지 고르기', `<button class="ib" id="back" aria-label="뒤로">${ICON('left')}</button>`)}
     <main class="folio spadd">
+      <div class="sec-t">즐겨찾기<small id="fav-n"></small></div>
+      <div id="fav"></div>
       <div class="actions pick-actions">
         <button class="btn" id="pk-map" aria-expanded="false" aria-controls="pk-box">${ICON('pin')}지도에 찍기</button>
         <button class="btn" id="sp-open" aria-expanded="${spOpen}" aria-controls="sp-box">목록에서 고르기<span class="chev" aria-hidden="true">${spOpen ? '▴' : '▾'}</span></button>
@@ -924,8 +928,6 @@ async function viewSpotAdd() {
         ${SAFE_FOLD()}
         <div id="sp-rows"></div>
       </div>
-      <div class="sec-t">즐겨찾기<small id="fav-n"></small></div>
-      <div id="fav"></div>
     </main>`;
   const favN = () => { const n = starred().filter(s => isFav(s.id)).length; $('#fav-n').textContent = n ? `${n}곳` : ''; };
   const drawFav = () => {
@@ -974,9 +976,11 @@ async function viewSpotAdd() {
     if ((BLK.has(id) || OFF_TX[id]) && starred().some(x => x.id === id) && !confirm('이곳은 별표를 빼고 나가면 다시 못 넣어. 뺄까?')) return; // 막힌 곳은 다시 못 넣음(문구초안 1절)
     const on = toggleStar(id, s);
     if (on && !isFav(id)) {
+      const y = b.getBoundingClientRect().top;
       favs.push(s); drawFav();
       // 내 포인트는 목록에서 빠지고 위로 올라감: 목록을 다시 그리고 포커스는 즐겨찾기의 같은 별로
       if (mine.has(id) && spOpen && !$('#sp-q').value.trim()) { draw(); [...$('#fav').querySelectorAll('.star')].find(x => x.dataset.id === id)?.focus(); }
+      else scrollBy(0, b.getBoundingClientRect().top - y); // 위 즐겨찾기가 한 줄 늘어도 누른 줄은 제자리(스크롤 자리 맞춤이 없는 브라우저)
     }
     app.querySelectorAll('.star').forEach(x => { if (x.dataset.id !== id) return; x.setAttribute('aria-pressed', on); x.textContent = on ? '★' : '☆'; x.setAttribute('aria-label', `${s.name} 내 출조지에 ${on ? '넣음' : '넣기'}`); });
     favN();
@@ -1616,7 +1620,7 @@ async function shrink(file, max = 1600) {
 }
 
 // ── 설정·백업 ──
-async function viewSettings() {
+async function viewSettings(openKey) {
   const s = Settings.get();
   const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
@@ -1630,7 +1634,7 @@ async function viewSettings() {
       <p class="note">기본은 어둡게. 한낮 햇빛 아래서 잘 안 보이면 밝게로 바꿔.</p>
       <div class="actions"><button class="btn" data-diary-colors><span class="swatches" aria-hidden="true"><i></i><i></i><i></i></span>다크 모드 색상 선택${ICON('right')}</button></div>
       </section>
-      <details><summary>국립해양조사원 인증키<small>${s.khoaKey ? '등록됨' : '미등록'}</small>${ICON('right')}</summary>
+      <details${openKey ? ' open' : ''}><summary>국립해양조사원 인증키<small>${!s.khoaKey ? '미등록' : s.keyOk ? '등록됨' : '확인 안 됨'}</small>${ICON('right')}</summary>
       <form id="kf" style="padding:0 16px">
         <label for="key" style="font-size:14px;font-weight:600">공공데이터포털 인증키(일반 인증키)</label>
         <input class="in" id="key" autocomplete="off" spellcheck="false" value="${esc(s.khoaKey || '')}" style="margin-top:6px">
@@ -1672,13 +1676,13 @@ async function viewSettings() {
     e.preventDefault();
     const key = $('#key').value.trim();
     if (!key && !s.khoaKey) return; // 넣은 적 없는 키를 빈 채로 저장: 아무것도 안 함("키를 비웠어"가 뜨던 것)
-    Settings.set({ khoaKey: key });
+    Settings.set({ khoaKey: key, keyOk: false });
     clearKhoa();
     if (!key) { toast('키를 비웠어.'); viewSettings(); return; }
     $('#kf button[type=submit]').disabled = true;
     const r = await khoa('tideFcstHghLw/GetTideFcstHghLwApiService', { obsCode: 'DT_0001', numOfRows: 1 }); // 키가 되는지 한 번 불러 봄
     toast(r.error ? `키는 저장했는데 확인 호출이 안 됐어: ${r.error}` : '키를 저장했고, 불러 보니 잘 돼.');
-    viewSettings();
+    if ($('#kf')) viewSettings(r.error); // 안 되면 칸을 펼친 채. 확인하는 사이 다른 화면으로 갔으면 그대로 둠
   };
   if ($('#key-del')) $('#key-del').onclick = () => { Settings.set({ khoaKey: '' }); clearKhoa(); toast('키를 지웠어.'); viewSettings(); };
   if ($('#persist')) $('#persist').onclick = async () => { const ok = await navigator.storage.persist(); toast(ok ? '이제 브라우저가 마음대로 안 지워.' : '브라우저가 거절했어. 홈 화면에 추가하면 될 수도 있어.'); viewSettings(); };
@@ -1888,7 +1892,7 @@ const routes = [
   [/^#\/new\/sp\/([^/]+)(?:\/(\d{4}-\d{2}-\d{2}))?$/, async (id, d) => { const s = findSpot(decodeURIComponent(id), await DB.all('trips')); return s ? viewEdit(null, d || null, null, s) : location.replace('#/new'); }], // d: 포인트 화면에서 보던 날짜(오늘이 아니면)
   [/^#\/d\/(\d{4}-\d{2}-\d{2})$/, viewDay],
   [/^#\/e\/([\w-]+)$/, id => viewEdit(id)],
-  [/^#\/s$/, viewSettings],
+  [/^#\/s(?:\/(key))?$/, viewSettings],
   [/^#\/info$/, viewInfo],
   [/^#\/share(?:\/([\w-]+))?$/, viewShare],
   [/^#\/rl$/, viewReceived],
