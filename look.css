@@ -15,28 +15,33 @@
 .look-days{display:grid;gap:4px;text-align:right;margin:0 0 5px auto}
 .look-days b{font-size:16px;font-weight:350;color:var(--fg);margin-left:4px}
 
-/* 열 하나가 위부터 축 아래까지 한 터치 영역. 320px에서도 12열 × 24px를 확보한다. */
-.look-chart{margin-inline:min(var(--gutter),calc((100% - 288px) / 2))}
-.look-bars{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));min-height:184px}
-.look-bars>a,.look-bars>button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0;outline-offset:-2px;font-size:14px}
+/* 한 번에 여섯 열. 막대가 없는 달도 축까지 한 터치 영역이다. */
+.look-chart{margin-inline:var(--gutter)}
+.look-chart h3{flex:1;font-size:14px;color:var(--low);font-weight:400}
+.look-scroll{overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.look-scroll::-webkit-scrollbar{display:none}
+.look-bars{display:grid;grid-template-columns:repeat(var(--columns),minmax(calc(100% / 6),1fr));min-height:184px}
+.look-bars>a,.look-bars>button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:44px;margin-inline:4px;outline-offset:-2px;font-size:14px}
+.look-bars>*{scroll-margin-inline:4px}
+.look-bars>:nth-child(6n+1){scroll-snap-align:start}
+.look-bars>:last-child{scroll-snap-align:end}
 .look-bars>:active,.look-screen .sea-place:active{background:var(--surface)}
 .look-bars b{font-weight:400;line-height:1.6;font-size:13px;white-space:nowrap}
 .look-bars b.long{writing-mode:vertical-rl;transform:rotate(180deg);margin-bottom:5px}
-.look-bars i:not(.none){width:min(52%,20px);background:color-mix(in srgb,var(--base),var(--mint) 56%);border-radius:4px 4px 0 0}
+.look-bars i:not(.none){width:min(52%,22px);background:color-mix(in srgb,var(--base),var(--mint) 72%);border-radius:4px 4px 0 0}
+:root[data-theme=dark] .look-bars i:not(.none):not(.peak){background:color-mix(in srgb,var(--base),var(--mint) 56%)}
 .look-bars i.peak{background:var(--mint)}
 .look-chart .none{width:9px;height:9px;border:2px solid var(--low);border-radius:50%;flex:none}
 .look-bars .none{margin-bottom:5px}
-.look-bars span{width:100%;height:44px;padding-top:6px;text-align:center;border-top:1px solid var(--line-2);line-height:1.35;color:var(--low)}
+.look-bars span{width:calc(100% + 8px);height:44px;padding-top:6px;text-align:center;border-top:1px solid var(--line-2);line-height:1.35;color:var(--low)}
 .look-screen .look-bars small{display:block;font-size:12px;white-space:nowrap;letter-spacing:-.06em}
-/* 연도 수가 제한되지 않는 전체 기간에서만 연도별 열을 넘긴다. */
-.by-year .look-scroll{overflow-x:auto;direction:rtl;scrollbar-width:thin}
-.by-year .look-bars{direction:ltr;width:max-content;min-width:100%;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(48px,1fr);min-height:170px}
+.by-year .look-bars{min-height:170px}
 .by-year .look-bars span{height:30px}
 .look-cap,.look-cap span{display:flex;align-items:center;gap:6px}
 .look-cap{margin-top:10px;flex-wrap:wrap;color:var(--low);font-size:13px}
 .look-cap span:last-child{margin-left:auto}
 
-.look-screen .sea-metrics{margin:28px var(--gutter) 8px}
+.look-screen .sea-metrics{margin:24px var(--gutter) 8px;gap:8px}
 .look-screen .sea-metrics button{padding:4px;overflow-wrap:anywhere}
 .look-screen .sea-place>div>span:first-child small{display:block;margin-top:4px;letter-spacing:-.02em}
 .look-screen .sea-place>div>span+span{max-width:48%;flex-wrap:wrap;justify-content:flex-end;overflow-wrap:anywhere}
@@ -44,6 +49,115 @@
 #look-more{color:var(--mint);background:none;border:none;font-weight:400}
 #look-more:active{background:var(--surface)}
 .look-screen .empty{margin:24px var(--gutter);padding-inline:0;border:0;line-height:1.8}
+
+/* 기간은 기간별에서만, 어종은 세 보기에서 공유한다. */
+.look-screen .look-mode{margin:4px var(--gutter) 5px;gap:8px}
+.look-screen .look-mode button:active,.season-key summary:active{background:var(--surface)}
+.look-screen :is(button,summary,a,select){scroll-margin-block:calc(80px + env(safe-area-inset-top)) calc(96px + env(safe-area-inset-bottom));touch-action:manipulation}
+.look-screen .look-pick label:not(:first-child){min-width:48px}
+.look-pick label:last-child{flex-shrink:0;max-width:48%}
+.look-pick #look-years{flex:none}
+.look-pick:has(#look-years:not([hidden])) label:has(#look-place)::before{content:"";width:1px;height:14px;flex:none;background:var(--edge);margin-right:8px}
+.look-screen .look-sum:has(+.look-year) h2,.look-season h2{color:var(--fg);font-size:18px;font-weight:450;letter-spacing:-.035em}
+.look-sum:has(+.look-year){margin:17px 0 12px}
+.look-year{margin-bottom:16px}
+.look-year>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:9px 0}
+.look-year dt{color:var(--low);font-size:14px;flex:none}
+.look-year dd{font-size:16px;text-align:right;overflow-wrap:anywhere}
+.look-year dd small,.look-year dd em{display:inline-block}
+.look-year dd small{margin-left:4px;font-size:13px}
+.look-year+.look-chart{border-top:1px solid var(--edge);padding-top:9px}
+
+/* 계절. 앞뒤 반년의 눈금과 높이는 동일하게 유지한다. */
+.look-season{margin-top:12px}
+.season-head{display:flex;align-items:center;gap:8px;min-height:40px}
+.season-head h2{flex:1;min-width:0}
+.look-swipe{display:flex;align-items:center;gap:8px;color:var(--low);font-size:13px;white-space:nowrap}
+.look-swipe i{width:32px;height:4px;border-radius:4px;background:var(--line-2)}
+.look-swipe i::before{content:"";display:block;width:calc(100% / var(--pages));height:100%;border-radius:inherit;background:var(--mint);transform:translateX(calc(var(--page) * 100%))}
+.season-best{font-size:15px;color:var(--low);line-height:1.65;margin-top:4px}
+.season-best em{font-weight:500}
+.season-scroll{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;margin:24px 0}
+.season-scroll::-webkit-scrollbar{display:none}
+.look-scroll,.season-scroll{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+.look-scroll.dragging,.season-scroll.dragging{scroll-snap-type:none}
+.season-scroll>div{flex:none;width:100%;scroll-snap-align:start;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:relative;min-height:228px}
+.season-scroll>div::before{content:"";position:absolute;bottom:44px;width:100%;border-bottom:1px solid var(--line-2);pointer-events:none}
+.season-scroll button{min-width:44px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;outline-offset:-2px;touch-action:auto;margin:0 4px;border-radius:8px;position:relative;color:var(--low)}
+.season-scroll button:active{background:var(--surface)}
+.season-scroll b{font-size:14px;line-height:1.6;font-weight:400;margin-bottom:4px;overflow-wrap:anywhere}
+.season-scroll i{width:24px;border-radius:5px 5px 0 0;background:var(--mint)}
+.season-scroll .sparse i:not(.none){background:color-mix(in srgb,var(--base),var(--mint) 72%);background-image:repeating-linear-gradient(-45deg,transparent 0 4px,var(--base) 4px 5px)}
+:root[data-theme=dark] .season-scroll .sparse:not([aria-pressed=true]) i:not(.none){background-color:color-mix(in srgb,var(--base),var(--mint) 56%)}
+.season-scroll .none{width:10px;height:10px;background:none;border:2px solid var(--low);border-radius:50%;margin-bottom:6px}
+.season-scroll span{height:45px;padding-top:11px;font-size:14px;white-space:nowrap}
+.season-scroll [aria-pressed=true]{color:var(--accent-ink)}
+.season-scroll [aria-pressed=true] span{font-weight:500;text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
+.season-scroll [aria-pressed=true] i:not(.none){background-color:var(--solid)}
+.season-scroll [aria-pressed=true] .none{border-color:var(--accent-ink)}
+.season-read{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex-wrap:wrap;min-height:88px;color:var(--low);font-size:14px}
+.season-read strong{display:inline-block;font:300 50px/1.2 "Segoe UI Light","Segoe UI",-apple-system,sans-serif;letter-spacing:-.045em;color:var(--fg);margin:5px 6px 0 0}
+.season-read p{font-size:19px;line-height:60px;color:var(--fg)}
+.season-key{border-top:1px solid var(--edge);margin-top:24px;padding-top:8px;font-size:13px;color:var(--low);line-height:1.75;scroll-margin-bottom:calc(94px + env(safe-area-inset-bottom))}
+.season-key summary{display:flex;align-items:center;gap:5px;font-size:14px;min-height:44px;cursor:pointer;list-style:none}
+.season-key summary::-webkit-details-marker{display:none}
+.season-key summary:focus-visible{outline:2px solid var(--mint)}
+.look-screen .season-key .ico{width:16px;transform:rotate(90deg)}
+.season-key[open] summary .ico{transform:rotate(-90deg)}
+.season-key p+p{margin-top:6px}
+@media(max-width:359px){
+  .season-scroll button,.look-bars>a,.look-bars>button{margin-inline:0;scroll-margin-inline:0}
+  .look-bars span{width:100%}
+  .look-pick{gap:9px}
+  .season-head h2{font-size:16px}
+  .season-head{gap:4px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .look-mode button,.season-scroll i,.season-key .ico,.look-swipe i::before{transition:background-color 150ms ease-out,transform 150ms ease-out}
+}
+
+/* 조건별 · 출조지 조행기 */
+.look-cond{--day-track:color-mix(in srgb,var(--base),var(--low) 77%)}
+.look-cond section{padding-block:18px}
+.look-cond section+section{border-top:1px solid var(--edge)}
+.look-cond h2{font-size:17px;font-weight:450}
+.look-cond section>h2,.cond-head{margin-bottom:10px}
+.cond-head,.cond-key,.cond-key span{display:flex;align-items:center}
+.cond-head{justify-content:space-between}
+.cond-key{gap:12px;color:var(--low);font-size:13px}
+.cond-key span::before{content:"";width:13px;height:4px;border-radius:4px;margin-right:5px;background:var(--day-track)}
+.cond-key span+span::before{background:var(--mint)}
+.look-cond section>p,.cond-no-note,.cond-wait{color:var(--low);font-size:13px;line-height:1.7}
+.look-cond .cond-wait{padding-block:30px;font-size:15px}
+.cond-line{display:grid;grid-template-columns:27% minmax(0,1fr);align-items:center;gap:10px;min-height:41px;padding-block:5px}
+.cond-line dt{font-size:15px;overflow-wrap:anywhere}
+.cond-line dd{display:grid;grid-template-columns:minmax(0,1fr) 7.8em;align-items:center;gap:8px;color:var(--low);font-size:14px}
+.cond-line dd>span{grid-column:2;text-align:right}
+.cond-line em{font-weight:450}
+.cond-line i{display:block;height:4px;background:var(--day-track);border-radius:4px}
+.cond-line i i{background:var(--mint)}
+.cond-hour{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:16px 0 10px}
+.cond-hour dt{color:var(--low);font-size:14px}
+.cond-hour dd{font:300 24px/1.5 "Segoe UI Light","Segoe UI",-apple-system,sans-serif;overflow-wrap:anywhere}
+.look-cond .cond-hour small{font:350 13px/1.5 "Segoe UI","Noto Sans KR",-apple-system,sans-serif;margin-left:3px}
+.look-cond summary{display:flex;align-items:center;gap:6px;min-height:48px;color:var(--mint);font-size:14px;cursor:pointer;list-style:none;touch-action:manipulation;scroll-margin-block:90px 104px}
+.look-cond summary::-webkit-details-marker{display:none}
+.look-cond summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.look-cond summary:active{background:var(--surface)}
+.look-cond summary .ico{width:16px;transform:rotate(90deg)}
+.look-cond details[open]>summary .ico{transform:rotate(-90deg)}
+.cond-more:not([open]) summary span+span,.cond-more[open] summary span:first-child{display:none}
+.cond-notes,.cond-no-note{border-bottom:1px solid var(--edge)}
+.cond-no-note{padding-block:14px}
+.cond-notes summary{font-size:15px;min-height:54px}
+.cond-notes summary span{margin-left:auto}
+.cond-notes article{padding:10px 0 17px}
+.cond-notes article+article{padding-top:18px;border-top:1px solid var(--edge)}
+.cond-notes time{font-size:13px;color:var(--low)}
+.cond-notes p{margin-top:5px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.75}
+@media(prefers-reduced-motion:no-preference){
+  .look-cond summary .ico{transition:transform 150ms ease-out}
+}
 
 /* 달 고르기 */
 .look-y{display:flex;align-items:center;justify-content:space-between}

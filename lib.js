@@ -442,6 +442,34 @@
     const m = +ym.slice(0, 4) * 12 + +ym.slice(5) - n + i;
     return `${Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, '0')}`;
   });
+  // 분석 칸(12-27 사용자 승인, 분석칸/기획.md): 내 기록만 셈. 출조 예정은 부르는 쪽에서 뺌. hit = 잡은 날, 날 수는 monthSum과 같은 셈
+  const ANA_DAYS = 10, ANA_MONTH = 3; // 출조가 이만큼 쌓여야 '잘 나온 달·조건'을 말함 / 그 달 출조가 이보다 적으면 흐리게, 1등에서 뺌
+  const hitSum = (trips, sp) => { const s = monthSum(trips, sp); return { days: s.days, hit: s.days - s.skunkDays, fish: s.fish }; };
+  const enoughDays = trips => monthSum(trips).days >= ANA_DAYS;
+  // 계절: 모든 해의 같은 달을 합쳐 출조 하루 평균 마릿수(avg). days 0 = 안 간 달
+  const seasonSums = (trips, sp) => Array.from({ length: 12 }, (_, i) => {
+    const s = hitSum(trips.filter(t => +t.date.slice(5, 7) === i + 1), sp);
+    return { month: i + 1, ...s, avg: s.days ? s.fish / s.days : 0, few: s.days < ANA_MONTH };
+  });
+  const bestMonth = (trips, sp) => (!enoughDays(trips) ? null
+    : seasonSums(trips, sp).filter(m => !m.few && m.fish).sort((a, b) => b.avg - a.avg || b.hit / b.days - a.hit / a.days)[0] || null);
+  // 물때 셋(mulIndex 다섯씩): 사리 무렵 5~9물, 조금 무렵 13물~2물, 나머지 중간
+  const tideName = date => { const k = mulIndex(date); return k <= 3 || k >= 14 ? '사리 무렵' : k >= 7 && k <= 11 ? '조금 무렵' : '중간'; };
+  const hourName = time => ['새벽', '오전', '오후', '밤'][Math.floor(+time.slice(0, 2) / 6)];
+  // 조건별: 채비는 많이 쓴 순(한 번 써서 한 번 잡은 채비가 맨 위로 안 오게). 잡은 시각은 못 잡은 시간을 알 수 없어 마릿수만
+  const condSums = (trips, sp) => {
+    const group = (names, of) => names.map(name => ({ name, ...hitSum(trips.filter(t => of(t).includes(name)), sp) })).filter(r => r.days);
+    const times = trips.flatMap(t => (t.skunk ? [] : t.catches || [])).filter(c => c.time && (!sp || c.species === sp)).map(c => hourName(c.time));
+    return { tide: group(['조금 무렵', '중간', '사리 무렵'], t => [tideName(t.date)]),
+      hour: ['새벽', '오전', '오후', '밤'].map(name => ({ name, fish: times.filter(x => x === name).length })),
+      rig: group([...new Set(trips.flatMap(t => t.rig || []))], t => t.rig || []).sort((a, b) => b.days - a.days || b.hit - a.hit) };
+  };
+  // 한 해 결산: 그 해 기록만 넘겨받음. 크기는 글자로 저장돼 있어 숫자로 바꿔 견줌
+  const yearSum = trips => {
+    const big = trips.flatMap(t => (t.skunk ? [] : t.catches || [])).filter(c => parseFloat(c.size) > 0).sort((a, b) => parseFloat(b.size) - parseFloat(a.size))[0];
+    const top = placeSums(trips).filter(p => p.name).sort((a, b) => b.days - a.days || b.fish - a.fish)[0];
+    return { ...hitSum(trips), big: big ? { species: big.species, size: big.size } : null, place: top ? { name: top.name, days: top.days } : null, month: bestMonth(trips) };
+  };
   const cleanSpot = s => {
     if (!(s && typeof s === 'object' && typeof s.id === 'string' && s.id && typeof s.name === 'string' && s.name.trim()
       && Number.isFinite(s.lat) && Number.isFinite(s.lon) && Math.abs(s.lat) <= 90 && Math.abs(s.lon) <= 180)) return null;
@@ -602,6 +630,6 @@
     '남애항': '학공치,망상어,황어,도다리,쥐노래미,광어,고등어,무늬오징어,방어,삼치,망상어' };
 
   const Lib = { lunarDay, mulIndex, mulddae, dayNum, dateOf, readExif, exifTime, windDir, wxText, tideExtremes, hhmm, toHour, fishSpan, summarize, similarTrips, distKm, timelineVisits, tripCandidates, okId, cleanTrip, blurPoint, shareTrip, readShare, backupShared,
-    khoaItems, fishLevel, fishDays, tideHL, nearest, blockNear, TIDE_STN, FISH_PTS, ETC_FISH, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, sortSp, overallTop, cleanSpot, tideWindows, monthSum, placeSums, monthsTo };
+    khoaItems, fishLevel, fishDays, tideHL, nearest, blockNear, TIDE_STN, FISH_PTS, ETC_FISH, REGIONS, coastSpots, dayHours, dayExtremes, dayRange, rows3, bestFish, sortSp, overallTop, cleanSpot, tideWindows, monthSum, placeSums, monthsTo, enoughDays, seasonSums, bestMonth, tideName, condSums, yearSum };
   if (typeof module !== 'undefined') module.exports = Lib; else root.Lib = Lib;
 })(this);
