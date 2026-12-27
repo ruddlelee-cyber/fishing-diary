@@ -156,7 +156,12 @@ function viewInfo() {
         <li>물때: 음력으로 계산한 서해 7물때식(음력 8·23일 조금)</li>
         <li>지도: © ${ext('https://www.openstreetmap.org/copyright', 'OpenStreetMap')} contributors(ODbL), ${ext('https://leafletjs.com/', 'Leaflet')}(BSD-2)</li>
       </ul>
-      <p class="src">국립해양조사원이나 해양수산부가 만들거나 후원한 앱이 아니야. 2026-12-15에 쓴 안내야.</p>
+      <h2>저작권</h2>
+      <ul>
+        <li>© 2026 ruddlelee-cyber. 내가 만든 부분만이야. 이 앱은 AI 도구로 만들었고, 무엇을 넣고 어떻게 보일지는 내가 정하고 골라 고쳤어.</li>
+        <li>허락 없이 복사해 다시 올리거나 네가 만든 것처럼 내지 말아 줘. 위에 적은 지도·예보·포인트·어종 자료와 Leaflet은 내 것이 아니고, 각각의 조건을 따라.</li>
+      </ul>
+      <p class="src">국립해양조사원이나 해양수산부가 만들거나 후원한 앱이 아니야. 2026-12-27에 고친 안내야.</p>
     </main>`;
   $('#back').onclick = () => goBack('#/s');
 }
